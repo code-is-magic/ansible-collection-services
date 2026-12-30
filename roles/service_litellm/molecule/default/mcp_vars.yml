@@ -47,3 +47,6 @@ mcp_full_versions: ["2025-11-25", "2026-07-28"]
 # UNQUOTED on purpose: YAML reads each of these as a date, which is the mistake the gate refuses.
 mcp_unquoted_date: 2026-07-28
 mcp_unquoted_dates: [2026-07-28]
+
+# YAML's infinity: a number above zero that no file can hold as a number once rendered.
+mcp_infinite_timeout: .inf

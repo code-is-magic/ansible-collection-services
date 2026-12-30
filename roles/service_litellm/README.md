@@ -323,11 +323,16 @@ value goes in `litellm_mcp_server_env`, which the role writes only to `app.env`
 `os.environ/` by that variable's value when it loads the file, at any depth of
 mapping, so a header's variable holds the **whole** header value
 (`Bearer ...` included). `client_id` is not a secret and may be written out;
-it may also be a reference. A URL written out (`url`, `authorization_url`,
+it may also be a reference, since a client id is often kept beside its secret.
+It is public by design (LiteLLM sends it to the browser in the authorization
+URL), so the one thing it must not name is a variable a server uses as a
+credential. A `description` is shown to whoever lists the servers, so it is
+never a reference. A URL written out (`url`, `authorization_url`,
 `token_url`) is scheme, host, port and path only: one with a user name, a
 password, a query string or a fragment is refused, because that is where a key
 travels. Give such a URL as `os.environ/NAME` too, with the URL itself in
-`litellm_mcp_server_env`.
+`litellm_mcp_server_env`. The role cannot tell a key carried in a URL's
+**path** from any other path, so a URL like that also goes by reference.
 
 **An empty list is not "none".** LiteLLM applies `allowed_tools` only when the
 list has an entry, so `allowed_tools: []` would offer every tool the upstream
@@ -344,8 +349,9 @@ each with a message naming the server and the key, and never a value:
 - an unknown key (a misspelt `allow_elicitaton` would be ignored by LiteLLM
   without a word)
 - a wrong type: an unquoted `protocol_version`, a quoted boolean (LiteLLM reads
-  the string `"false"` as true), a `timeout` that is not a positive number, a
-  list setting that is not a list of strings
+  the string `"false"` as true), a `timeout` that is not a number of seconds
+  above zero and at most 86400 (one day; an infinite one would be written as a
+  string), a list setting that is not a list of strings
 - no `url`, a URL that is not `http://` or `https://` or that carries a user
   name, password, query string or fragment, a `transport` other than `http` or
   `sse`, an `auth_type` whose settings the role does not render
@@ -355,6 +361,11 @@ each with a message naming the server and the key, and never a value:
   `authorization_code`); LiteLLM refuses to load that
 - a `server_id` that is malformed, shared by two servers, or another server's
   name
+- a reference in `description`, and a `client_id` that names a variable a
+  server uses as a credential
+- `litellm_mcp_servers` or `litellm_mcp_server_env` given with no value
+  (null), as a list or as a string: write `{}` or leave it unset for none (a
+  null `litellm_mcp_advertised_versions` is the same as unset)
 - a literal where a reference is required, and a reference to a variable
   `litellm_mcp_server_env` does not define (LiteLLM resolves an unset variable
   to nothing and loads the server without its secret)

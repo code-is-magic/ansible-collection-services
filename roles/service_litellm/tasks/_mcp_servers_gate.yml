@@ -124,9 +124,12 @@
           - _servers is mapping
           - _not_mappings | length == 0
         fail_msg: >-
-          litellm_mcp_servers must be a mapping of server name to a mapping of settings. A list
-          does not load: LiteLLM reads mcp_servers by name. Not a mapping of settings:
-          {{ _not_mappings }}.
+          litellm_mcp_servers must be a mapping of server name to a mapping of settings.
+          {{ 'It was given with no value (null): write {} or leave the variable unset to declare no server.'
+             if _servers is none
+             else ('It is not a mapping: a list does not load, because LiteLLM reads mcp_servers by name.'
+                   if _servers is not mapping
+                   else 'Not a mapping of settings: ' ~ _not_mappings ~ '.') }}
         quiet: true
 
     # ---- litellm_mcp_server_env -----------------------------------------------------------
@@ -158,8 +161,12 @@
           - _bad_names | length == 0
         fail_msg: >-
           litellm_mcp_server_env must be a mapping of environment variable name to value, each
-          name letters, digits and underscores and not starting with a digit. Not accepted:
-          {{ _bad_names }}.
+          name letters, digits and underscores and not starting with a digit.
+          {{ 'It was given with no value (null): write {} or leave the variable unset to set no variable.'
+             if _env is none
+             else ('It is not a mapping (a list or a string was given).'
+                   if not (litellm__mcp_env_is_mapping | bool)
+                   else 'Not accepted: ' ~ _bad_names ~ '.') }}
         quiet: true
 
     - name: HARD GATE — litellm_mcp_server_env must not set a variable the role already writes
@@ -251,14 +258,20 @@
         quiet: true
       loop: "{{ _names }}"
 
-    - name: HARD GATE — an MCP server's timeout must be a positive number
+    # The upper bound keeps the number finite: YAML's .inf (or 1e999) is a number above zero, and
+    # it would be rendered as `Infinity`, which YAML reads back as a STRING. A day is far past any
+    # wait that is still a timeout (LiteLLM's own default is 60 seconds), including the wait for a
+    # person to answer a confirmation prompt. A not-a-number fails both comparisons.
+    - name: HARD GATE — an MCP server's timeout must be a positive number of seconds, at most a day
       ansible.builtin.assert:
         that:
           - >-
             'timeout' not in _s
-            or (_s.timeout is number and _s.timeout is not boolean and _s.timeout > 0)
+            or (_s.timeout is number and _s.timeout is not boolean
+                and _s.timeout > 0 and _s.timeout <= 86400)
         fail_msg: >-
-          MCP server {{ item }}: timeout must be a number of seconds above zero, not a string.
+          MCP server {{ item }}: timeout must be a number of seconds above zero and at most 86400
+          (one day), not a string and not infinite.
         quiet: true
       loop: "{{ _names }}"
 
@@ -461,6 +474,45 @@
           value under that NAME in litellm_mcp_server_env. A literal value is refused (and not
           shown here) because config.yaml is readable by the gateway's group and printed by
           --diff. For a header, the variable holds the whole header value.
+        quiet: true
+      loop: "{{ _names }}"
+
+    # LiteLLM resolves a reference wherever it stands, and a description is shown to whoever
+    # lists the servers, so a reference there would put an environment value on display. Every
+    # other text setting is held to a fixed form no reference fits (transport, protocol_version,
+    # auth_type, oauth2_flow, server_id), and LiteLLM does not resolve a string inside a list.
+    - name: HARD GATE — an MCP server's description must not be an os.environ reference
+      ansible.builtin.assert:
+        that:
+          - "'description' not in _s or _s.description is not match('^os[.]environ/')"
+        fail_msg: >-
+          MCP server {{ item }}: description starts with os.environ/, which LiteLLM would replace
+          by that variable's value and show to whoever lists the servers. Write the description
+          out. A reference belongs only in client_secret, authentication_token, a static_headers
+          value, a URL and client_id.
+        quiet: true
+      loop: "{{ _names }}"
+
+    # client_id may be a reference (an OAuth client id is often kept beside its secret), and it
+    # is public by design: the gateway sends it to the browser in the authorization URL. So the
+    # one thing it must never name is a variable some server uses as a credential.
+    - name: HARD GATE — an MCP server's client_id must not name a variable used as a credential
+      vars:
+        _all: "{{ _servers.values() | list }}"
+        _credential_refs: >-
+          {{ (_all | selectattr('client_secret', 'defined') | map(attribute='client_secret') | list)
+             + (_all | selectattr('authentication_token', 'defined')
+                | map(attribute='authentication_token') | list)
+             + (_all | selectattr('static_headers', 'defined') | map(attribute='static_headers')
+                | select('mapping') | map('dict2items') | flatten | map(attribute='value') | list) }}
+      ansible.builtin.assert:
+        that:
+          - "'client_id' not in _s or _s.client_id not in _credential_refs"
+        fail_msg: >-
+          MCP server {{ item }}: client_id refers to a variable that a server uses as a credential
+          (client_secret, authentication_token or a static_headers value). A client id is public:
+          LiteLLM sends it to the browser in the authorization URL, so that would put the
+          credential on display. Give the client id its own variable in litellm_mcp_server_env.
         quiet: true
       loop: "{{ _names }}"
 

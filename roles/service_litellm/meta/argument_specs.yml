@@ -190,6 +190,11 @@ argument_specs:
           - fragment (give one that needs them as os.environ/NAME as well), and
           - 'allowed_tools and scopes are never empty lists: LiteLLM reads an empty'
           - allowed_tools as every tool, not none.
+          - timeout is a number of seconds above zero and at most 86400 (one day).
+          - description is never an os.environ reference (it is shown by the server
+          - listing), and client_id may be one but must not name a variable a server
+          - uses as a credential. A URL that carries a key in its path goes by
+          - reference too. Write an empty mapping, not null, to declare no server.
         type: dict
         required: false
       litellm_mcp_server_env:

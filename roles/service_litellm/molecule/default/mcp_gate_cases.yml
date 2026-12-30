@@ -47,6 +47,10 @@
           litellm_mcp_advertised_versions: "{{ mcp_full_versions }}"
           litellm_mcp_context7_enabled: true
       # ---- shape ----
+      - name: refuses-servers-given-as-null
+        expect: "litellm_mcp_servers must be a mapping of server name to a mapping of settings. It was given with no value (null)"
+        vars:
+          litellm_mcp_servers:
       - name: refuses-a-list-of-servers
         expect: "litellm_mcp_servers must be a mapping of server name to a mapping of settings"
         vars:
@@ -82,6 +86,16 @@
         expect: "MCP server example: ['allow_elicitation'] must be true or false"
         vars:
           litellm_mcp_servers: {example: "{{ ok | combine({'allow_elicitation': 'true'}) }}"}
+      # .inf is a number above zero, and would be rendered as `Infinity`, a string to YAML.
+      - name: refuses-an-infinite-timeout
+        expect: "MCP server example: timeout must be a number of seconds above zero and at most 86400"
+        args: "{{ with_dates }}"
+        vars:
+          litellm_mcp_servers: !unsafe "{{ {'example': {'url': 'https://mcp.example.com/mcp', 'timeout': mcp_infinite_timeout}} }}"
+      - name: refuses-a-timeout-over-a-day
+        expect: "MCP server example: timeout must be a number of seconds above zero and at most 86400"
+        vars:
+          litellm_mcp_servers: {example: "{{ ok | combine({'timeout': 86401}) }}"}
       - name: refuses-a-quoted-timeout
         expect: "MCP server example: timeout must be a number of seconds above zero"
         vars:
@@ -241,6 +255,30 @@
         vars:
           litellm_mcp_servers: {example: "{{ ok | combine({'client_secret': 'os.environ/EXAMPLE_MCP_MISSING'}) }}"}
           litellm_mcp_server_env: "{{ mcp_full_env }}"
+      # A description is shown by the server listing: a reference there would display a value.
+      - name: refuses-a-reference-in-a-description
+        expect: "MCP server example: description starts with os.environ/"
+        args: ["-vvv"]
+        absent: "{{ mcp_full_env.EXAMPLE_MCP_CLIENT_SECRET }}"
+        vars:
+          litellm_mcp_servers: {example: "{{ ok | combine({'description': 'os.environ/EXAMPLE_MCP_CLIENT_SECRET'}) }}"}
+          litellm_mcp_server_env: "{{ mcp_full_env }}"
+      # A client id is public, so it must not name a variable a server uses as a credential.
+      - name: refuses-a-client-id-that-names-a-credential-variable
+        expect: "MCP server example: client_id refers to a variable that a server uses as a credential"
+        args: ["-vvv"]
+        absent: "{{ mcp_full_env.EXAMPLE_MCP_CLIENT_SECRET }}"
+        vars:
+          litellm_mcp_servers:
+            example: "{{ ok | combine({'client_id': 'os.environ/EXAMPLE_MCP_CLIENT_SECRET', 'client_secret': 'os.environ/EXAMPLE_MCP_CLIENT_SECRET'}) }}"
+          litellm_mcp_server_env: "{{ mcp_full_env }}"
+      - name: accepts-a-client-id-by-reference
+        pass: true
+        expect: "failed=0"
+        vars:
+          litellm_mcp_servers:
+            example: "{{ ok | combine({'client_id': 'os.environ/EXAMPLE_MCP_CLIENT_ID', 'client_secret': 'os.environ/EXAMPLE_MCP_CLIENT_SECRET'}) }}"
+          litellm_mcp_server_env: "{{ mcp_full_env | combine({'EXAMPLE_MCP_CLIENT_ID': 'example-client-id.apps.example.com'}) }}"
       - name: refuses-an-undefined-reference-in-client-id
         expect: "MCP server example: ['client_id'] refer to a variable that litellm_mcp_server_env"
         vars:
@@ -250,8 +288,12 @@
         vars:
           litellm_mcp_servers: {example: "{{ ok | combine({'static_headers': {'X-Example': 'os.environ/EXAMPLE_MCP_MISSING'}}) }}"}
       # ---- litellm_mcp_server_env ----
+      - name: refuses-an-env-given-as-null
+        expect: "not starting with a digit. It was given with no value (null)"
+        vars:
+          litellm_mcp_server_env:
       - name: refuses-an-env-that-is-a-list
-        expect: "litellm_mcp_server_env must be a mapping of environment variable name to value"
+        expect: "not starting with a digit. It is not a mapping (a list or a string was given)"
         vars:
           litellm_mcp_server_env: ["EXAMPLE_MCP_CLIENT_SECRET"]
       - name: refuses-an-env-name-with-a-hyphen
