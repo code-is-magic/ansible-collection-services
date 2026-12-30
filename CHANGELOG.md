@@ -9,6 +9,21 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.16.0] — 2026-12-30
+
+### Added
+
+- `service_litellm`: `litellm_mcp_servers` (default `{}`: `config.yaml` and `app.env` are the same bytes as before). A mapping of server name to settings, rendered as the top-level `mcp_servers` block, for a server that needs what LiteLLM reads from `config.yaml` only: `allow_elicitation`, or a `server_id` that stays the same across edits. Keys: `server_id`, `url`, `transport`, `protocol_version`, `auth_type`, `oauth2_flow`, `client_id`, `client_secret`, `authentication_token`, `authorization_url`, `token_url`, `scopes`, `allowed_tools`, `static_headers`, `access_groups`, `allow_all_keys`, `allow_elicitation`, `timeout`, `description`. Each keeps its type in the file (a quoted `protocol_version` stays a string, not a date). A server must not also be registered in the gateway's database.
+- `service_litellm`: `litellm_mcp_server_env` (default `{}`), environment variable name to value, written only to `app.env` (`0600`). A credential in `litellm_mcp_servers` (`client_secret`, `authentication_token`, every `static_headers` value) is written as `os.environ/NAME` and its value goes here, so it never reaches `config.yaml`. The gate that refuses a literal is the first task of the role's `config` tasks (`tasks/config.yml`), so no entrypoint of the role renders `config.yaml` without it, and the template itself refuses to write a literal credential, or a URL with a user name, password, query string or fragment, when it is rendered any other way.
+- `service_litellm`: `litellm_mcp_advertised_versions` (unset by default: not rendered), the MCP revisions the gateway serves, as `general_settings.mcp_advertised_versions`.
+- `service_litellm`: the role refuses, before it renders or stops anything and with a message that names the server and the key but never a value: a server name that is not letters, digits and underscores; an unknown key; a wrong type; a `timeout` that is not above zero and at most 86400 seconds; a missing or non-http(s) `url`; a URL written out with a user name, password, query string or fragment (give it as `os.environ/NAME` instead); an empty `allowed_tools` (LiteLLM reads it as every tool, not none) or `scopes`, and an empty or all-space entry in a list; a `transport` other than `http` or `sse`; `auth_type: oauth2` with no `oauth2_flow`; a `server_id` used twice; a literal where a reference is required; a reference in `description` (it is shown by the server listing) and a `client_id` that names a variable a server uses as a credential or as a URL given by reference; `litellm_mcp_servers` or `litellm_mcp_server_env` given as null; a reference to a variable `litellm_mcp_server_env` does not define; and, in `litellm_mcp_server_env`, a name the role itself writes or a value Docker Compose would change.
+
+### Changed
+
+- `service_litellm`: the read-back of `/v1/mcp/server` after a deploy now looks for every server `config.yaml` declares, not only the Context7 shim's.
+- `service_litellm`: the README no longer says the role renders no MCP servers. It says when to declare one in `config.yaml` instead of the database, and that relaying an upstream's confirmation prompt needs both `allow_elicitation: true` and `protocol_version: "2026-07-28"`.
+- `config_agent_state` (two tasks) and `slack_message` (two tasks): the variable part of the task name now comes last. The tasks do the same; only a caller that matches on their names in the output notices.
+
 ## [2.15.0] — 2026-12-25
 
 ### Added
