@@ -98,7 +98,12 @@
     _end: "(?![^!]|!)"
     _re_name: "^[A-Za-z0-9][A-Za-z0-9_]*{{ _end }}"
     _re_server_id: "^[A-Za-z0-9][A-Za-z0-9._-]*{{ _end }}"
-    _re_url: "^https?://[A-Za-z0-9._-]+(:[0-9]+)?([/?#][!-~]*)?{{ _end }}"
+    # A URL written into config.yaml: scheme, host, port and path, and nothing else. No user name
+    # or password, and no query string or fragment either, since `?api_key=...` is where an
+    # upstream's key travels and config.yaml is no place for one.
+    _re_url: "^https?://[A-Za-z0-9._-]+(:[0-9]+)?(/[A-Za-z0-9._~%/:@!$&()*+,;=-]*)?{{ _end }}"
+    # A URL held in litellm_mcp_server_env instead (app.env, 0600) may carry a query string.
+    _re_url_in_env: "^https?://[A-Za-z0-9._-]+(:[0-9]+)?([/?][!-~]*)?{{ _end }}"
     _re_protocol: "^(auto|[0-9]{4}-[0-9]{2}-[0-9]{2}){{ _end }}"
     _re_header_name: "^[A-Za-z0-9_-]+{{ _end }}"
     _re_env_name: "^[A-Za-z_][A-Za-z0-9_]*{{ _end }}"
@@ -122,6 +127,62 @@
           litellm_mcp_servers must be a mapping of server name to a mapping of settings. A list
           does not load: LiteLLM reads mcp_servers by name. Not a mapping of settings:
           {{ _not_mappings }}.
+        quiet: true
+
+    # ---- litellm_mcp_server_env -----------------------------------------------------------
+    # Read first: the checks on a server's URLs and references below need its names.
+    - name: Read the names in litellm_mcp_server_env (never a value)
+      vars:
+        _pairs: "{{ (_env | dict2items) if _env is mapping else [] }}"
+      ansible.builtin.set_fact:
+        litellm__mcp_env_is_mapping: "{{ _env is mapping }}"
+        litellm__mcp_env_names: "{{ _pairs | map(attribute='key') | list }}"
+        # The names whose value is an http(s) URL: what a server's url may refer to.
+        litellm__mcp_env_url_names: >-
+          {{ _pairs | selectattr('value', 'string') | selectattr('value', 'match', _re_url_in_env)
+             | map(attribute='key') | list }}
+        litellm__mcp_env_unusable: >-
+          {{ (_pairs | rejectattr('value', 'string') | map(attribute='key') | list)
+             + (_pairs | selectattr('value', 'string') | rejectattr('value', 'match', _re_env_value)
+                | map(attribute='key') | list) }}
+      no_log: true
+
+    - name: HARD GATE — litellm_mcp_server_env must map variable names to values
+      vars:
+        _bad_names: >-
+          {{ (litellm__mcp_env_names | reject('string') | list)
+             + (litellm__mcp_env_names | select('string') | reject('match', _re_env_name) | list) }}
+      ansible.builtin.assert:
+        that:
+          - litellm__mcp_env_is_mapping | bool
+          - _bad_names | length == 0
+        fail_msg: >-
+          litellm_mcp_server_env must be a mapping of environment variable name to value, each
+          name letters, digits and underscores and not starting with a digit. Not accepted:
+          {{ _bad_names }}.
+        quiet: true
+
+    - name: HARD GATE — litellm_mcp_server_env must not set a variable the role already writes
+      vars:
+        _clash: "{{ litellm__mcp_env_names | intersect(_reserved_env) }}"
+      ansible.builtin.assert:
+        that:
+          - _clash | length == 0
+        fail_msg: >-
+          litellm_mcp_server_env sets {{ _clash }}, which the role itself writes into app.env (or
+          would, with that provider configured): the second line would replace the role's value.
+          Use another name.
+        quiet: true
+
+    - name: HARD GATE — a litellm_mcp_server_env value must survive app.env unchanged
+      ansible.builtin.assert:
+        that:
+          - litellm__mcp_env_unusable | length == 0
+        fail_msg: >-
+          litellm_mcp_server_env: the value of {{ litellm__mcp_env_unusable }} (not shown) is not a
+          non-empty string of printable ASCII, or it starts or ends with a space, or it holds a
+          quote, a backslash, a dollar sign or a hash. Docker Compose would hand the gateway a
+          different value than the one given.
         quiet: true
 
     - name: HARD GATE — an MCP server name is letters, digits and underscores
@@ -227,6 +288,48 @@
         quiet: true
       loop: "{{ _names }}"
 
+    # An empty list does not mean "none". LiteLLM applies allowed_tools only when the list has
+    # an entry, so `allowed_tools: []` offers EVERY tool the upstream has, and it reads an empty
+    # `scopes` as "not set" and asks for whatever scopes the upstream advertises. An empty
+    # access_groups is the same as leaving it out, so that one is accepted.
+    - name: HARD GATE — an MCP server's allowed_tools and scopes must not be empty lists
+      vars:
+        _empty: >-
+          {{ _kv | selectattr('key', 'in', ['allowed_tools', 'scopes'])
+             | selectattr('value', 'equalto', []) | map(attribute='key') | list }}
+      ansible.builtin.assert:
+        that:
+          - _empty | length == 0
+        fail_msg: >-
+          MCP server {{ item }}: {{ _empty }} is an empty list, which LiteLLM does not read as
+          "none": an empty allowed_tools allows every tool of the server, and an empty scopes
+          requests the scopes the server advertises. Leave the key out to say that on purpose,
+          or list what is allowed. A server that should offer no tool should not be declared.
+        quiet: true
+      loop: "{{ _names }}"
+
+    # An entry of spaces counts as empty: LiteLLM strips a scope before it keeps it, so a scopes
+    # list of blank entries is the empty list refused above, by another spelling.
+    - name: HARD GATE — an MCP server's lists must hold no empty string
+      vars:
+        _given: "{{ _kv | selectattr('key', 'in', _list_keys) | list }}"
+        # For each list, how many of its entries are empty once trimmed.
+        _blanks: >-
+          {{ dict(_given | map(attribute='key')
+                  | zip(_given | map(attribute='value') | map('map', 'trim')
+                        | map('select', 'equalto', '') | map('list') | map('length'))) }}
+        _blank: "{{ _blanks | dict2items | selectattr('value', 'gt', 0) | map(attribute='key') | list }}"
+      ansible.builtin.assert:
+        that:
+          - _blank | length == 0
+        fail_msg: >-
+          MCP server {{ item }}: {{ _blank }} holds an empty string (or one of spaces only).
+          LiteLLM drops such a scope, so a scopes list of them requests the scopes the server
+          advertises, and an allowed_tools entry that names no tool allows none. Remove the
+          entry, or write the name it was meant to be.
+        quiet: true
+      loop: "{{ _names }}"
+
     - name: HARD GATE — an MCP server's static_headers must map header names to strings
       vars:
         _bad_names: >-
@@ -256,18 +359,24 @@
         quiet: true
       loop: "{{ _names }}"
 
-    # No user name or password in a URL: config.yaml is 0640 and its diff is printed.
-    - name: HARD GATE — an MCP server's URLs must be http or https, with no credential in them
+    # config.yaml is 0640 and its diff is printed, so a URL written there carries no user name,
+    # password, query string or fragment. One that needs a query string (some upstreams take a
+    # key that way) is written as os.environ/NAME and its value goes to app.env.
+    - name: HARD GATE — an MCP server's URLs must be http or https, with no credential or query in them
       vars:
+        _urls: "{{ _kv | selectattr('key', 'in', _url_keys) | list }}"
+        _url_refs: "{{ litellm__mcp_env_url_names | map('regex_replace', '^', 'os.environ/') | list }}"
         _bad_urls: >-
-          {{ _kv | selectattr('key', 'in', _url_keys) | rejectattr('value', 'match', _re_url)
+          {{ _urls | rejectattr('value', 'match', _re_url) | rejectattr('value', 'in', _url_refs)
              | map(attribute='key') | list }}
       ansible.builtin.assert:
         that:
           - _bad_urls | length == 0
         fail_msg: >-
-          MCP server {{ item }}: {{ _bad_urls }} must each be an http:// or https:// URL, with no
-          user name, password or whitespace in it.
+          MCP server {{ item }}: {{ _bad_urls }} must each be an http:// or https:// URL with no
+          user name, password, query string, fragment or whitespace in it, or an os.environ/NAME
+          reference to such a URL in litellm_mcp_server_env (there it may have a query string:
+          a key passed that way must not be written to config.yaml). The value is not shown.
         quiet: true
       loop: "{{ _names }}"
 
@@ -354,56 +463,6 @@
           --diff. For a header, the variable holds the whole header value.
         quiet: true
       loop: "{{ _names }}"
-
-    - name: Read the names in litellm_mcp_server_env (never a value)
-      vars:
-        _pairs: "{{ (_env | dict2items) if _env is mapping else [] }}"
-      ansible.builtin.set_fact:
-        litellm__mcp_env_is_mapping: "{{ _env is mapping }}"
-        litellm__mcp_env_names: "{{ _pairs | map(attribute='key') | list }}"
-        litellm__mcp_env_unusable: >-
-          {{ (_pairs | rejectattr('value', 'string') | map(attribute='key') | list)
-             + (_pairs | selectattr('value', 'string') | rejectattr('value', 'match', _re_env_value)
-                | map(attribute='key') | list) }}
-      no_log: true
-
-    - name: HARD GATE — litellm_mcp_server_env must map variable names to values
-      vars:
-        _bad_names: >-
-          {{ (litellm__mcp_env_names | reject('string') | list)
-             + (litellm__mcp_env_names | select('string') | reject('match', _re_env_name) | list) }}
-      ansible.builtin.assert:
-        that:
-          - litellm__mcp_env_is_mapping | bool
-          - _bad_names | length == 0
-        fail_msg: >-
-          litellm_mcp_server_env must be a mapping of environment variable name to value, each
-          name letters, digits and underscores and not starting with a digit. Not accepted:
-          {{ _bad_names }}.
-        quiet: true
-
-    - name: HARD GATE — litellm_mcp_server_env must not set a variable the role already writes
-      vars:
-        _clash: "{{ litellm__mcp_env_names | intersect(_reserved_env) }}"
-      ansible.builtin.assert:
-        that:
-          - _clash | length == 0
-        fail_msg: >-
-          litellm_mcp_server_env sets {{ _clash }}, which the role itself writes into app.env (or
-          would, with that provider configured): the second line would replace the role's value.
-          Use another name.
-        quiet: true
-
-    - name: HARD GATE — a litellm_mcp_server_env value must survive app.env unchanged
-      ansible.builtin.assert:
-        that:
-          - litellm__mcp_env_unusable | length == 0
-        fail_msg: >-
-          litellm_mcp_server_env: the value of {{ litellm__mcp_env_unusable }} (not shown) is not a
-          non-empty string of printable ASCII, or it starts or ends with a space, or it holds a
-          quote, a backslash, a dollar sign or a hash. Docker Compose would hand the gateway a
-          different value than the one given.
-        quiet: true
 
     # A reference to a variable nobody set resolves to nothing: the server loads with no
     # client secret, or without the header, and fails only when a tool is called. So does a

@@ -402,9 +402,9 @@
       vars: *mcp_render_vars
       register: _mcp_second
 
-    # The template's own lock, WITHOUT the gate: the role's `config` tasks can be run alone, and
-    # then nothing has refused a literal. The render must fail, write no file, and say nothing
-    # of the value.
+    # The template's own lock, WITHOUT the gate. The role's `config` tasks run the gate first, so
+    # this is a render that goes through no task of the role at all, where nothing has refused a
+    # literal. The render must fail, write no file, and say nothing of the value.
     - name: Template lock — a literal credential is not rendered even without the gate
       block:
         - name: Render config.yaml with a literal client secret
@@ -430,6 +430,56 @@
                     and 'molecule-literal-client-secret' not in (ansible_failed_result | to_json)
                  else 'other failure' }}
 
+    - name: Template lock — a URL with a query string is not rendered even without the gate
+      block:
+        - name: Render config.yaml with a key in a URL's query string
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../../templates/config.yaml.j2"
+            dest: "{{ render_root }}/literal-config.yaml"
+            mode: "0644"
+          vars:
+            litellm_anthropic_api_key: "sk-ant-molecule-placeholder"
+            litellm_ollama_enabled: false
+            litellm_mcp_servers:
+              example:
+                url: "https://mcp.example.com/mcp?api_key=molecule-literal-url-key"
+        - name: Record that the template rendered it
+          ansible.builtin.set_fact: {_mcp_url_lock: rendered}
+      rescue:
+        - name: Record how the render failed
+          ansible.builtin.set_fact:
+            _mcp_url_lock: >-
+              {{ 'refused'
+                 if (ansible_failed_result.msg | default('')) is search('litellm_mcp_url_must_have_no_query_or_be_an_os_environ_reference')
+                    and 'molecule-literal-url-key' not in (ansible_failed_result | to_json)
+                 else 'other failure' }}
+
+    - name: Template lock — a URL with a user name and password is not rendered even without the gate
+      block:
+        - name: Render config.yaml with a password in a URL
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../../templates/config.yaml.j2"
+            dest: "{{ render_root }}/literal-config.yaml"
+            mode: "0644"
+          vars:
+            litellm_anthropic_api_key: "sk-ant-molecule-placeholder"
+            litellm_ollama_enabled: false
+            litellm_mcp_servers:
+              example:
+                url: "https://mcp.example.com/mcp"
+                # Assembled, so no user:password@host literal is in the repository.
+                token_url: "{{ 'https://example-user:' ~ 'molecule-literal-url-password' ~ '@auth.example.com/token' }}"
+        - name: Record that the template rendered it
+          ansible.builtin.set_fact: {_mcp_userinfo_lock: rendered}
+      rescue:
+        - name: Record how the render failed
+          ansible.builtin.set_fact:
+            _mcp_userinfo_lock: >-
+              {{ 'refused'
+                 if (ansible_failed_result.msg | default('')) is search('litellm_mcp_url_must_have_no_query_or_be_an_os_environ_reference')
+                    and 'molecule-literal-url-password' not in (ansible_failed_result | to_json)
+                 else 'other failure' }}
+
     - name: Look for the file the refused render must not have written
       ansible.builtin.stat:
         path: "{{ render_root }}/literal-config.yaml"
@@ -442,5 +492,7 @@
           {{ {'first_changed': _mcp_first.results | selectattr('changed') | list | length,
               'second_changed': _mcp_second.results | selectattr('changed') | list | length,
               'lock': _mcp_lock,
+              'url_lock': _mcp_url_lock,
+              'userinfo_lock': _mcp_userinfo_lock,
               'lock_file_written': _mcp_lock_file.stat.exists} | to_json }}
         mode: "0644"

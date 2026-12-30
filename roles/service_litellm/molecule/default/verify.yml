@@ -588,9 +588,9 @@
           # drop the first, so the key is counted in the text as well as read from the parse.
           - mcp_config | regex_findall('(?m)^mcp_servers:') | length == 1
           - mcponly_config | regex_findall('(?m)^mcp_servers:') | length == 1
-          - (mcp_config | from_yaml).mcp_servers.keys() | sort == ['context7', 'example_tokens', 'example_workspace']
+          - (mcp_config | from_yaml).mcp_servers.keys() | sort == ['context7', 'example_by_reference', 'example_tokens', 'example_workspace']
           - (mcp_config | from_yaml).mcp_servers.context7.url == 'https://mcp.context7.com/mcp'
-          - (mcponly_config | from_yaml).mcp_servers.keys() | sort == ['example_tokens', 'example_workspace']
+          - (mcponly_config | from_yaml).mcp_servers.keys() | sort == ['example_by_reference', 'example_tokens', 'example_workspace']
           - (mcponly_config | from_yaml).mcp_servers == mcp_full_servers
           # The rest of the file still parses around the block.
           - (mcp_config | from_yaml).litellm_settings.callbacks == ['prometheus']
@@ -610,10 +610,16 @@
           - "'EXAMPLE_MCP_CLIENT_SECRET=molecule-mcp-client-secret' in mcp_env.splitlines()"
           - "'EXAMPLE_MCP_PROJECT_HEADER=molecule mcp project header' in mcp_env.splitlines()"
           - "'EXAMPLE_MCP_BEARER=molecule-mcp-bearer' in mcp_env.splitlines()"
+          # A URL with a query string: a reference in config.yaml, the URL only in app.env.
+          - (mcp_config | from_yaml).mcp_servers.example_by_reference.url == 'os.environ/EXAMPLE_MCP_URL'
+          - "'EXAMPLE_MCP_URL=https://mcp.example.com/mcp?api_key=molecule-mcp-url-key' in mcp_env.splitlines()"
+          - "'api_key=' not in mcp_config and 'api_key=' not in mcponly_config"
           # ... and the variants that declare none carry none.
           - "'EXAMPLE_MCP' not in full_env and 'EXAMPLE_MCP' not in min_env"
           # The template's own lock refused a literal, wrote no file and named no value.
           - mcp_render.lock == 'refused'
+          - mcp_render.url_lock == 'refused'
+          - mcp_render.userinfo_lock == 'refused'
           - not mcp_render.lock_file_written
         fail_msg: >-
           An MCP credential must reach config.yaml only as os.environ/NAME, with its value in

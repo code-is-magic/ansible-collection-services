@@ -323,8 +323,18 @@ value goes in `litellm_mcp_server_env`, which the role writes only to `app.env`
 `os.environ/` by that variable's value when it loads the file, at any depth of
 mapping, so a header's variable holds the **whole** header value
 (`Bearer ...` included). `client_id` is not a secret and may be written out;
-it may also be a reference. A URL with a user name or password in it is
-refused.
+it may also be a reference. A URL written out (`url`, `authorization_url`,
+`token_url`) is scheme, host, port and path only: one with a user name, a
+password, a query string or a fragment is refused, because that is where a key
+travels. Give such a URL as `os.environ/NAME` too, with the URL itself in
+`litellm_mcp_server_env`.
+
+**An empty list is not "none".** LiteLLM applies `allowed_tools` only when the
+list has an entry, so `allowed_tools: []` would offer every tool the upstream
+has, and it reads an empty `scopes` as unset and requests whatever the upstream
+advertises. The role refuses both: leave the key out to mean that, or list what
+is allowed. An empty `access_groups` is the same as leaving it out, and is
+accepted.
 
 The role refuses all of the following **before it renders or stops anything**,
 each with a message naming the server and the key, and never a value:
@@ -336,8 +346,11 @@ each with a message naming the server and the key, and never a value:
 - a wrong type: an unquoted `protocol_version`, a quoted boolean (LiteLLM reads
   the string `"false"` as true), a `timeout` that is not a positive number, a
   list setting that is not a list of strings
-- no `url`, a URL that is not `http://` or `https://`, a `transport` other than
-  `http` or `sse`, an `auth_type` whose settings the role does not render
+- no `url`, a URL that is not `http://` or `https://` or that carries a user
+  name, password, query string or fragment, a `transport` other than `http` or
+  `sse`, an `auth_type` whose settings the role does not render
+- an empty `allowed_tools` or `scopes`, and an empty string (or one of spaces
+  only) in any list
 - `auth_type: oauth2` with no `oauth2_flow` (`client_credentials` or
   `authorization_code`); LiteLLM refuses to load that
 - a `server_id` that is malformed, shared by two servers, or another server's
@@ -601,7 +614,8 @@ role's boot test, `tests/boot/run.sh`, run in CI by
 `.github/workflows/role-boot.yml` on a hosted runner with Docker, renders the
 stack through the role's own `config` tasks (`tasks/config.yml`, which `main`
 imports; internal to the test: it has no argument spec and skips `main`'s
-preflight gates, so callers use `main`), brings the gateway and its Postgres up from the rendered
+preflight gates other than the MCP servers gate, which is its first task, so
+callers use `main`), brings the gateway and its Postgres up from the rendered
 compose file with the role's default image, and requires:
 
 - a second converge to report `changed=0`
@@ -611,14 +625,21 @@ compose file with the role's default image, and requires:
   image with another gid fails the test rather than a converge
 - the config directory and `config.yaml` to be root-owned, group-owned by
   `litellm_runtime_gid` and not world-readable
+- the MCP server its inventory declares in `config.yaml` to be registered under
+  its pinned `server_id`, and every `litellm_mcp_server_env` value to be in the
+  gateway's environment unchanged (a render cannot show that the image accepts
+  the block)
 
 The MCP servers gate is tested by running the role's own
 `tasks/_mcp_servers_gate.yml` in a nested `ansible-playbook` per case
 (`mcp_gate_cases.yml`): two inputs it accepts, then every refusal, each required
 to fail on its own message. The credential cases run at `-vvv` and require the
-refused value to be absent from the whole output. The template has a second
-lock, tested without the gate: a literal credential fails the render and writes
-no file.
+refused value to be absent from the whole output. The gate is the first task
+of the role's `config` tasks, so neither `main` nor `tasks_from: config`
+renders `config.yaml` without it. The template has a second lock for a render
+that goes through neither, tested without the gate: a literal credential, a
+URL with a query string, and a URL with a user name and password each fail
+the render and write no file.
 
 The `open_webui_connections` merge is tested by running the role's own
 `tasks/_owui_connections_merge.yml` over stub lists in three cases: append,

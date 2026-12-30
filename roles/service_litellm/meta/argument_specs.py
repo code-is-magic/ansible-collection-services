@@ -236,6 +236,10 @@ argument_specs = ArgumentSpecs(
                         "oauth2 with no oauth2_flow, and a literal credential: client_secret,",
                         "authentication_token and every static_headers value must be written as",
                         "os.environ/NAME, with the value in litellm_mcp_server_env.",
+                        "A URL written out carries no user name, password, query string or",
+                        "fragment (give one that needs them as os.environ/NAME as well), and",
+                        "allowed_tools and scopes are never empty lists: LiteLLM reads an empty",
+                        "allowed_tools as every tool, not none.",
                     ],
                 ),
                 "litellm_mcp_server_env": OptionSpec(

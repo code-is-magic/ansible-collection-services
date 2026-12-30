@@ -2,7 +2,7 @@
 # Shared by converge.yml (which renders these servers) and mcp_gate_cases.yml (which runs the
 # role's gate on them). Every value is invented for the test: no real server, client or secret.
 
-# Two servers that between them carry every key the role renders.
+# Servers that between them carry every key the role renders.
 mcp_full_servers:
   example_workspace:
     server_id: "example-workspace-pinned-id"
@@ -31,11 +31,16 @@ mcp_full_servers:
     authentication_token: os.environ/EXAMPLE_MCP_BEARER
     static_headers: {}
     timeout: 2.5
+  # A URL with a query string is given by reference, so it is in app.env and not in config.yaml.
+  example_by_reference:
+    url: os.environ/EXAMPLE_MCP_URL
+    access_groups: []
 
 mcp_full_env:
   EXAMPLE_MCP_CLIENT_SECRET: "molecule-mcp-client-secret"
   EXAMPLE_MCP_PROJECT_HEADER: "molecule mcp project header"
   EXAMPLE_MCP_BEARER: "molecule-mcp-bearer"
+  EXAMPLE_MCP_URL: "https://mcp.example.com/mcp?api_key=molecule-mcp-url-key"
 
 mcp_full_versions: ["2025-11-25", "2026-07-28"]
 

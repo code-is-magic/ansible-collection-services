@@ -28,6 +28,7 @@
     literal_token: "molecule-literal-auth-token"
     url_password: "molecule-url-password"
     env_value: "molecule-env-value"
+    url_key: "molecule-url-api-key"
     cases:
       # ---- accepted ----
       - name: accepts-nothing-declared
@@ -117,6 +118,63 @@
         vars:
           litellm_mcp_servers:
             example: "{{ ok | combine({'token_url': 'https://example-user:' ~ url_password ~ '@auth.example.com/token'}) }}"
+      - name: refuses-a-user-name-in-the-server-url
+        expect: "MCP server example: ['url'] must each be an http:// or https:// URL"
+        args: ["-vvv"]
+        absent: "{{ url_password }}"
+        vars:
+          litellm_mcp_servers: {example: {url: "https://{{ url_password }}@mcp.example.com/mcp"}}
+      # A key in a query string is a credential in config.yaml: refused, and the URL not shown.
+      - name: refuses-a-query-string-in-a-url
+        expect: "MCP server example: ['url'] must each be an http:// or https:// URL"
+        args: ["-vvv"]
+        absent: "{{ url_key }}"
+        vars:
+          litellm_mcp_servers: {example: {url: "https://mcp.example.com/mcp?api_key={{ url_key }}"}}
+      - name: refuses-a-fragment-in-a-url
+        expect: "MCP server example: ['authorization_url'] must each be an http:// or https:// URL"
+        args: ["-vvv"]
+        absent: "{{ url_key }}"
+        vars:
+          litellm_mcp_servers:
+            example: "{{ ok | combine({'authorization_url': 'https://auth.example.com/authorize#' ~ url_key}) }}"
+      # ... while the same URL by reference is accepted: its value goes to app.env only.
+      - name: accepts-a-url-with-a-query-by-reference
+        pass: true
+        expect: "failed=0"
+        args: ["-vvv"]
+        absent: "{{ url_key }}"
+        vars:
+          litellm_mcp_servers: {example: {url: os.environ/EXAMPLE_MCP_URL}}
+          litellm_mcp_server_env: {EXAMPLE_MCP_URL: "https://mcp.example.com/mcp?api_key={{ url_key }}"}
+      - name: refuses-a-url-reference-to-something-that-is-not-a-url
+        expect: "MCP server example: ['url'] must each be an http:// or https:// URL"
+        vars:
+          litellm_mcp_servers: {example: {url: os.environ/EXAMPLE_MCP_URL}}
+          litellm_mcp_server_env: {EXAMPLE_MCP_URL: "{{ env_value }}"}
+      # An empty list is not "none" to LiteLLM.
+      - name: refuses-an-empty-allowed-tools
+        expect: "MCP server example: ['allowed_tools'] is an empty list"
+        vars:
+          litellm_mcp_servers: {example: "{{ ok | combine({'allowed_tools': []}) }}"}
+      - name: refuses-an-empty-scopes
+        expect: "MCP server example: ['scopes'] is an empty list"
+        vars:
+          litellm_mcp_servers: {example: "{{ ok | combine({'scopes': []}) }}"}
+      - name: refuses-an-empty-name-in-a-list
+        expect: "MCP server example: ['allowed_tools'] holds an empty string"
+        vars:
+          litellm_mcp_servers: {example: "{{ ok | combine({'allowed_tools': ['']}) }}"}
+      # LiteLLM strips a scope, so a list of blanks is the empty list by another spelling.
+      - name: refuses-a-scope-of-spaces-only
+        expect: "MCP server example: ['scopes'] holds an empty string"
+        vars:
+          litellm_mcp_servers: {example: "{{ ok | combine({'scopes': ['  ']}) }}"}
+      - name: accepts-an-empty-access-groups
+        pass: true
+        expect: "failed=0"
+        vars:
+          litellm_mcp_servers: {example: "{{ ok | combine({'access_groups': []}) }}"}
       - name: refuses-the-stdio-transport
         expect: "MCP server example: transport must be http or sse"
         vars:

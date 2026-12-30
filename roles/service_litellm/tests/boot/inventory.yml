@@ -25,3 +25,23 @@ all:
       litellm_postgres_password: "boot-test-pg-password"
       litellm_open_webui_secret_key: "boot-test-webui-secret"
       litellm_anthropic_api_key: "boot-test-placeholder-not-a-key"
+      # One MCP server declared in config.yaml, with the settings LiteLLM reads only from that file
+      # (allow_elicitation, a pinned server_id) and its credentials by reference. The URL is a
+      # closed local port: nothing outside the runner is called, and the gateway does not need
+      # the server to answer in order to start and to register it.
+      litellm_mcp_servers:
+        boot_example:
+          server_id: "boot-example-pinned-id"
+          url: "http://127.0.0.1:9/mcp"
+          transport: http
+          protocol_version: "2026-07-28"
+          auth_type: bearer_token
+          authentication_token: os.environ/BOOT_EXAMPLE_MCP_TOKEN
+          static_headers:
+            X-Boot-Example: os.environ/BOOT_EXAMPLE_MCP_HEADER
+          allow_elicitation: true
+          timeout: 30
+      litellm_mcp_server_env:
+        BOOT_EXAMPLE_MCP_TOKEN: "boot-test-mcp-token-placeholder"
+        BOOT_EXAMPLE_MCP_HEADER: "boot test header placeholder"
+      litellm_mcp_advertised_versions: ["2025-11-25", "2026-07-28"]
