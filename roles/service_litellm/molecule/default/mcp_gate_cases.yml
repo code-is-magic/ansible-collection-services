@@ -272,6 +272,15 @@
           litellm_mcp_servers:
             example: "{{ ok | combine({'client_id': 'os.environ/EXAMPLE_MCP_CLIENT_SECRET', 'client_secret': 'os.environ/EXAMPLE_MCP_CLIENT_SECRET'}) }}"
           litellm_mcp_server_env: "{{ mcp_full_env }}"
+      # ... nor the variable behind a URL given by reference, which may hold a key.
+      - name: refuses-a-client-id-that-names-a-url-variable
+        expect: "MCP server example: client_id refers to a variable that a server uses as a credential"
+        args: ["-vvv"]
+        absent: "{{ url_key }}"
+        vars:
+          litellm_mcp_servers:
+            example: {url: os.environ/EXAMPLE_MCP_URL, client_id: os.environ/EXAMPLE_MCP_URL}
+          litellm_mcp_server_env: {EXAMPLE_MCP_URL: "https://mcp.example.com/mcp?api_key={{ url_key }}"}
       - name: accepts-a-client-id-by-reference
         pass: true
         expect: "failed=0"

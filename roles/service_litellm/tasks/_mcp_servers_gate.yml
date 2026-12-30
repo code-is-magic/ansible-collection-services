@@ -495,7 +495,10 @@
 
     # client_id may be a reference (an OAuth client id is often kept beside its secret), and it
     # is public by design: the gateway sends it to the browser in the authorization URL. So the
-    # one thing it must never name is a variable some server uses as a credential.
+    # one thing it must never name is a variable some server uses as a credential, or as a
+    # URL by reference: that variable is where a URL with a key in its query string is kept.
+    # Only a URL written as a reference counts. A URL written out carries no credential, and a
+    # client id may itself be one (a client id metadata document).
     - name: HARD GATE — an MCP server's client_id must not name a variable used as a credential
       vars:
         _all: "{{ _servers.values() | list }}"
@@ -505,14 +508,23 @@
                 | map(attribute='authentication_token') | list)
              + (_all | selectattr('static_headers', 'defined') | map(attribute='static_headers')
                 | select('mapping') | map('dict2items') | flatten | map(attribute='value') | list) }}
+        # Each URL key on its own, the way the credential keys are read above.
+        _url_refs: >-
+          {{ ((_all | selectattr('url', 'defined') | map(attribute='url') | list)
+              + (_all | selectattr('authorization_url', 'defined')
+                 | map(attribute='authorization_url') | list)
+              + (_all | selectattr('token_url', 'defined') | map(attribute='token_url') | list))
+             | select('string') | select('match', '^os[.]environ/') | list }}
       ansible.builtin.assert:
         that:
           - "'client_id' not in _s or _s.client_id not in _credential_refs"
+          - "'client_id' not in _s or _s.client_id not in _url_refs"
         fail_msg: >-
           MCP server {{ item }}: client_id refers to a variable that a server uses as a credential
-          (client_secret, authentication_token or a static_headers value). A client id is public:
-          LiteLLM sends it to the browser in the authorization URL, so that would put the
-          credential on display. Give the client id its own variable in litellm_mcp_server_env.
+          (client_secret, authentication_token or a static_headers value) or as a URL given by
+          reference (url, authorization_url or token_url, which may carry a key). A client id is
+          public: LiteLLM sends it to the browser in the authorization URL, so that would put the
+          value on display. Give the client id its own variable in litellm_mcp_server_env.
         quiet: true
       loop: "{{ _names }}"
 
