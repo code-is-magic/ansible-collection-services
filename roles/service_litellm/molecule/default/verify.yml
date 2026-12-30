@@ -6,8 +6,21 @@
 - name: Verify the rendered litellm stack
   hosts: localhost
   gather_facts: false
+  vars_files:
+    - mcp_vars.yml
   vars:
     render_root: /tmp/molecule-litellm
+    # sha256 of what the role rendered for the full/ and minimal/ variants at the commit BEFORE
+    # litellm_mcp_servers, litellm_mcp_server_env and litellm_mcp_advertised_versions existed
+    # (richard_lynch.services 2.15.0). Both variants leave the three at their defaults, so the
+    # same bytes now is the proof that the defaults change nothing in config.yaml or app.env.
+    # A deliberate change to either template changes these: render the variants (molecule
+    # converge) and record the new sums in the commit that makes the change.
+    pre_mcp_sha256:
+      full/config.yaml: 79253c23d01b16c6f20f0eec2ceae998be57ecfecdc2ceeda730f2dca1d39a4c
+      full/app.env: f69fa9c820ff97a803bb41ec0d954298ef816d9335bd587409c27c30c4291b71
+      minimal/config.yaml: e77f7df946dca929040d9f7ee4429c2d8309a19c25e3e770db9ae808db765b52
+      minimal/app.env: 21cfd5b491ebca01be95e8ab1f7a17e8d61a0a1d8b36cb749470e3f805dcc168
   tasks:
     - name: Slurp every rendered artifact
       ansible.builtin.slurp:
@@ -501,6 +514,123 @@
           - "owui_replace.merged.OPENAI_API_CONFIGS['1'] == {'enable': true, 'prefix_id': 'gw'}"
         fail_msg: "Replace case: {{ owui_replace.merged.OPENAI_API_CONFIGS }}"
 
+    # ---- MCP servers declared in config.yaml (variants rendered by converge.yml) ------------
+    - name: Checksum the variants that leave the MCP variables at their defaults
+      ansible.builtin.stat:
+        path: "{{ render_root }}/{{ item }}"
+        checksum_algorithm: sha256
+      loop: "{{ pre_mcp_sha256.keys() | list }}"
+      register: _pre_mcp
+
+    - name: With the MCP variables at their defaults, config.yaml and app.env are byte-identical to before
+      ansible.builtin.assert:
+        that:
+          - item.stat.checksum == pre_mcp_sha256[item.item]
+        fail_msg: >-
+          {{ item.item }} is not the bytes the role rendered before the MCP variables existed
+          (sha256 {{ item.stat.checksum }}, expected {{ pre_mcp_sha256[item.item] }}). Either a
+          default now renders something, or the template was changed on purpose and the sums in
+          this file were not updated with it.
+        quiet: true
+      loop: "{{ _pre_mcp.results }}"
+      loop_control: {label: "{{ item.item }}"}
+
+    - name: Read the MCP variants
+      ansible.builtin.set_fact:
+        mcp_config: "{{ lookup('ansible.builtin.file', render_root ~ '/mcp/config.yaml') }}"
+        mcp_env: "{{ lookup('ansible.builtin.file', render_root ~ '/mcp/app.env') }}"
+        mcponly_config: "{{ lookup('ansible.builtin.file', render_root ~ '/mcponly/config.yaml') }}"
+        mcp_render: "{{ lookup('ansible.builtin.file', render_root ~ '/mcp_render.json') | from_json }}"
+
+    - name: A second render of the same MCP servers changes nothing
+      ansible.builtin.assert:
+        that:
+          # 4 = config.yaml and app.env for both variants: the first render did write them, so
+          # a second `changed` of 0 is not a task that never reports a change.
+          - mcp_render.first_changed == 4
+          - mcp_render.second_changed == 0
+        fail_msg: "MCP render: {{ mcp_render }}"
+
+    - name: Every declared MCP server is rendered whole, with its types intact
+      vars:
+        _servers: "{{ (mcp_config | from_yaml).mcp_servers }}"
+        _w: "{{ _servers.example_workspace }}"
+        _t: "{{ _servers.example_tokens }}"
+      ansible.builtin.assert:
+        that:
+          # Every key that was given, and no other.
+          - _w.keys() | sort == mcp_full_servers.example_workspace.keys() | sort
+          - _t.keys() | sort == mcp_full_servers.example_tokens.keys() | sort
+          # The parsed block IS the input: nothing renamed, coerced or dropped.
+          - _w == mcp_full_servers.example_workspace
+          - _t == mcp_full_servers.example_tokens
+          # server_id is the pinned id, exactly as given.
+          - _w.server_id == 'example-workspace-pinned-id'
+          # A STRING, not a date: this is what an unquoted render would have lost.
+          - _w.protocol_version is string
+          - _w.protocol_version == '2026-07-28'
+          - "'protocol_version: \"2026-07-28\"' in mcp_config"
+          # Real booleans and numbers.
+          - _w.allow_elicitation is sameas true
+          - _w.allow_all_keys is sameas false
+          - _w.timeout is number and _w.timeout is not string and _w.timeout == 30
+          - _t.timeout == 2.5
+          - _w.scopes == ['https://scopes.example.com/auth/documents.readonly', 'openid']
+          - "_w.static_headers == {'X-Example-Project': 'os.environ/EXAMPLE_MCP_PROJECT_HEADER'}"
+          - _t.static_headers == {}
+          - "_w.description == 'Example workspace — documents: read only'"
+        fail_msg: "mcp_servers rendered wrongly. Got: {{ _servers }}"
+
+    - name: The shim and the declared servers share ONE mcp_servers block, and neither is lost
+      ansible.builtin.assert:
+        that:
+          # A second top-level mcp_servers key would parse (the last one wins) and silently
+          # drop the first, so the key is counted in the text as well as read from the parse.
+          - mcp_config | regex_findall('(?m)^mcp_servers:') | length == 1
+          - mcponly_config | regex_findall('(?m)^mcp_servers:') | length == 1
+          - (mcp_config | from_yaml).mcp_servers.keys() | sort == ['context7', 'example_tokens', 'example_workspace']
+          - (mcp_config | from_yaml).mcp_servers.context7.url == 'https://mcp.context7.com/mcp'
+          - (mcponly_config | from_yaml).mcp_servers.keys() | sort == ['example_tokens', 'example_workspace']
+          - (mcponly_config | from_yaml).mcp_servers == mcp_full_servers
+          # The rest of the file still parses around the block.
+          - (mcp_config | from_yaml).litellm_settings.callbacks == ['prometheus']
+          - (mcponly_config | from_yaml).model_list | length == 1
+        fail_msg: >-
+          mcp_servers must be one block holding the Context7 shim's server and every declared
+          one. Got: {{ (mcp_config | from_yaml).mcp_servers.keys() | list }} and
+          {{ (mcponly_config | from_yaml).mcp_servers.keys() | list }}
+
+    - name: An MCP credential is a reference in config.yaml and a value only in app.env
+      ansible.builtin.assert:
+        that:
+          - (mcp_config | from_yaml).mcp_servers.example_workspace.client_secret == 'os.environ/EXAMPLE_MCP_CLIENT_SECRET'
+          - (mcp_config | from_yaml).mcp_servers.example_tokens.authentication_token == 'os.environ/EXAMPLE_MCP_BEARER'
+          - mcp_full_env.values() | select('in', mcp_config) | list | length == 0
+          - mcp_full_env.values() | select('in', mcponly_config) | list | length == 0
+          - "'EXAMPLE_MCP_CLIENT_SECRET=molecule-mcp-client-secret' in mcp_env.splitlines()"
+          - "'EXAMPLE_MCP_PROJECT_HEADER=molecule mcp project header' in mcp_env.splitlines()"
+          - "'EXAMPLE_MCP_BEARER=molecule-mcp-bearer' in mcp_env.splitlines()"
+          # ... and the variants that declare none carry none.
+          - "'EXAMPLE_MCP' not in full_env and 'EXAMPLE_MCP' not in min_env"
+          # The template's own lock refused a literal, wrote no file and named no value.
+          - mcp_render.lock == 'refused'
+          - not mcp_render.lock_file_written
+        fail_msg: >-
+          An MCP credential must reach config.yaml only as os.environ/NAME, with its value in
+          app.env. Render cases: {{ mcp_render }}
+
+    - name: mcp_advertised_versions is rendered only when set, as a list of strings
+      ansible.builtin.assert:
+        that:
+          - (mcp_config | from_yaml).general_settings.mcp_advertised_versions == ['2025-11-25', '2026-07-28']
+          - (mcp_config | from_yaml).general_settings.mcp_advertised_versions | reject('string') | list | length == 0
+          - "'mcp_advertised_versions' not in full_config"
+          - "'mcp_advertised_versions' not in min_config"
+        fail_msg: >-
+          general_settings.mcp_advertised_versions must be the list given, each revision a string,
+          and absent when the variable is unset. Got:
+          {{ (mcp_config | from_yaml).general_settings.mcp_advertised_versions | default('ABSENT') }}
+
     - name: Clean up the render root
       ansible.builtin.file:
         path: "{{ render_root }}"
@@ -508,3 +638,6 @@
 
 - name: Verify - the read-backs under --check
   ansible.builtin.import_playbook: check_mode_cases.yml
+
+- name: Verify - the MCP servers gate, one nested run per case
+  ansible.builtin.import_playbook: mcp_gate_cases.yml

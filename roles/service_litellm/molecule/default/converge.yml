@@ -9,13 +9,25 @@
 #                                        model entry, the search_tools block and mcp_servers
 #   minimal/ only anthropic set        -> the other blocks ABSENT, and NO search_tools /
 #                                        mcp_servers keys at all
+#   mcp/     servers declared in litellm_mcp_servers, beside the Context7 shim
+#                                     -> ONE mcp_servers block holding both
+#   mcponly/ the same servers, no shim -> the block the role writes on its own
+# full/ and minimal/ leave the three litellm_mcp_* variables at their defaults, and verify.yml
+# compares their config.yaml and app.env byte for byte with what the role rendered before those
+# variables existed.
 # Rendering only one variant would let a broken `if` pass: an always-true guard and a correct
 # guard are indistinguishable from a single render.
 - name: Converge — render the litellm stack templates (no docker)
   hosts: localhost
   gather_facts: false
+  vars_files:
+    - mcp_vars.yml
   vars:
     render_root: /tmp/molecule-litellm
+    # What the role's defaults/main.yml gives these two. The templates are rendered here without
+    # the role, so its defaults are not loaded; litellm_mcp_advertised_versions has none.
+    litellm_mcp_servers: {}
+    litellm_mcp_server_env: {}
     # Shared, non-secret-shaped placeholders. These are TEST values, not real installation facts.
     # Play-level so both variants inherit them; each variant overrides only what it varies.
     litellm_container_name: litellm
@@ -66,7 +78,7 @@
         path: "{{ render_root }}/{{ item }}"
         state: directory
         mode: "0755"
-      loop: [full, minimal]
+      loop: [full, minimal, mcp, mcponly]
 
     # ---- variant: every provider configured, Ollama enabled ----------------------------
     - name: Render the FULL variant (all providers + ollama)
@@ -342,4 +354,93 @@
         content: >-
           {{ {'box': _gate_box, 'header': _gate_header, 'unknown': _gate_unknown,
               'meta': _gate_meta} | to_json }}
+        mode: "0644"
+
+    # ---- MCP servers declared in config.yaml ------------------------------------------------
+    # The gate first, as the role's own task file and on the variables rendered below: the
+    # servers that are rendered are servers the role accepts. Its refusals are run case by case
+    # in mcp_gate_cases.yml.
+    - name: MCP gate — the servers rendered below pass it
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/../../tasks/_mcp_servers_gate.yml"
+      vars:
+        litellm_mcp_servers: "{{ mcp_full_servers }}"
+        litellm_mcp_server_env: "{{ mcp_full_env }}"
+        litellm_mcp_advertised_versions: "{{ mcp_full_versions }}"
+        litellm_mcp_context7_enabled: true
+
+    # Rendered TWICE with the same input. This scenario has no idempotence step (it deletes the
+    # render root first), so the second render's `changed` is recorded here and asserted in
+    # verify.yml: the block is written in a fixed order, so the same input is the same bytes.
+    - name: Render the MCP variants (first render)
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/{{ item.1 }}.j2"
+        dest: "{{ render_root }}/{{ item.0.dir }}/{{ item.1 }}"
+        mode: "0644"
+      loop: "{{ mcp_variants | product(['config.yaml', 'app.env']) | list }}"
+      loop_control: {label: "{{ item.0.dir }}/{{ item.1 }}"}
+      vars: &mcp_render_vars
+        mcp_variants:
+          - {dir: mcp, shim: true}
+          - {dir: mcponly, shim: false}
+        litellm_config_dir: "{{ render_root }}/{{ item.0.dir }}"
+        litellm_anthropic_api_key: "sk-ant-molecule-placeholder"
+        litellm_ollama_enabled: false
+        litellm_mcp_context7_enabled: "{{ item.0.shim }}"
+        litellm_mcp_context7_url: "https://mcp.context7.com/mcp"
+        litellm_mcp_servers: "{{ mcp_full_servers }}"
+        litellm_mcp_server_env: "{{ mcp_full_env }}"
+        litellm_mcp_advertised_versions: "{{ mcp_full_versions }}"
+      register: _mcp_first
+
+    - name: Render the MCP variants (second render, same input)
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../templates/{{ item.1 }}.j2"
+        dest: "{{ render_root }}/{{ item.0.dir }}/{{ item.1 }}"
+        mode: "0644"
+      loop: "{{ mcp_variants | product(['config.yaml', 'app.env']) | list }}"
+      loop_control: {label: "{{ item.0.dir }}/{{ item.1 }}"}
+      vars: *mcp_render_vars
+      register: _mcp_second
+
+    # The template's own lock, WITHOUT the gate: the role's `config` tasks can be run alone, and
+    # then nothing has refused a literal. The render must fail, write no file, and say nothing
+    # of the value.
+    - name: Template lock — a literal credential is not rendered even without the gate
+      block:
+        - name: Render config.yaml with a literal client secret
+          ansible.builtin.template:
+            src: "{{ playbook_dir }}/../../templates/config.yaml.j2"
+            dest: "{{ render_root }}/literal-config.yaml"
+            mode: "0644"
+          vars:
+            litellm_anthropic_api_key: "sk-ant-molecule-placeholder"
+            litellm_ollama_enabled: false
+            litellm_mcp_servers:
+              example:
+                url: "https://mcp.example.com/mcp"
+                client_secret: "molecule-literal-client-secret"
+        - name: Record that the template rendered it
+          ansible.builtin.set_fact: {_mcp_lock: rendered}
+      rescue:
+        - name: Record how the render failed
+          ansible.builtin.set_fact:
+            _mcp_lock: >-
+              {{ 'refused'
+                 if (ansible_failed_result.msg | default('')) is search('litellm_mcp_credential_must_be_an_os_environ_reference')
+                    and 'molecule-literal-client-secret' not in (ansible_failed_result | to_json)
+                 else 'other failure' }}
+
+    - name: Look for the file the refused render must not have written
+      ansible.builtin.stat:
+        path: "{{ render_root }}/literal-config.yaml"
+      register: _mcp_lock_file
+
+    - name: Record the MCP render cases
+      ansible.builtin.copy:
+        dest: "{{ render_root }}/mcp_render.json"
+        content: >-
+          {{ {'first_changed': _mcp_first.results | selectattr('changed') | list | length,
+              'second_changed': _mcp_second.results | selectattr('changed') | list | length,
+              'lock': _mcp_lock,
+              'lock_file_written': _mcp_lock_file.stat.exists} | to_json }}
         mode: "0644"

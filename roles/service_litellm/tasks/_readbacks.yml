@@ -149,27 +149,39 @@
   check_mode: false
   changed_when: false
   no_log: true
-  when: litellm_mcp_context7_enabled | bool
+  when: >-
+    (litellm_mcp_context7_enabled | default(false) | bool)
+    or (litellm_mcp_servers | default({}) | length > 0)
 
 - name: HARD GATE — the configured MCP server must be registered
   # /v1/mcp/server returns a bare JSON ARRAY (the other admin surfaces return objects), so this
   # reads it as a list rather than looking for a `data` key.
   #
+  # Every server config.yaml declares is looked for by name: the Context7 shim's and each one in
+  # litellm_mcp_servers. Only names are compared and printed.
+  #
   # This proves REGISTRATION ONLY. It does not prove a tool can be invoked: that needs an
   # MCP session against the upstream, which the capability report does separately. Said plainly
   # here so a passing deploy is not mistaken for proof of tool execution.
+  vars:
+    _expected: >-
+      {{ (['context7'] if (litellm_mcp_context7_enabled | default(false) | bool) else [])
+         + ((litellm_mcp_servers | default({})).keys() | list) }}
+    _registered: "{{ (litellm__mcp_servers.content | from_json) | map(attribute='server_name') | list }}"
   ansible.builtin.assert:
     that:
       - >-
         (litellm__readback_deferred | bool)
-        or ('context7' in ((litellm__mcp_servers.content | from_json)
-                           | map(attribute='server_name') | list))
+        or (_expected | difference(_registered) | length == 0)
     fail_msg: >-
-      The Context7 MCP server is NOT registered, although litellm_mcp_context7_enabled is true.
+      The MCP servers {{ _expected | difference(_registered) }} are NOT registered, although
+      config.yaml declares them (litellm_mcp_context7_enabled, litellm_mcp_servers).
       An mcp_servers block whose shape is wrong is accepted and ignored — note it must be a DICT
-      keyed by server name, never a list.
+      keyed by server name, never a list. Read the proxy's startup log for the refused server.
     quiet: true
-  when: litellm_mcp_context7_enabled | bool
+  when: >-
+    (litellm_mcp_context7_enabled | default(false) | bool)
+    or (litellm_mcp_servers | default({}) | length > 0)
 
 - name: Verify the Open WebUI endpoint answers
   ansible.builtin.uri:

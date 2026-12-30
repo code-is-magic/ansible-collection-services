@@ -128,6 +128,11 @@
       define the same server in both places.
   when: litellm_mcp_context7_enabled | default(false) | bool
 
+# Always included: with nothing declared its per-server checks loop over no names, and a wrong
+# shape (a list, a string) is refused rather than rendered as nothing.
+- name: HARD GATE — MCP servers declared for config.yaml must be well formed, with no literal credential
+  ansible.builtin.include_tasks: _mcp_servers_gate.yml
+
 - name: HARD GATE — enabling the Ollama upstream requires its api_base
   ansible.builtin.assert:
     that:

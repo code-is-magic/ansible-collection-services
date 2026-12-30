@@ -18,7 +18,7 @@
       /health/liveliness: "I'm alive!"
       /health: {status: true}
       /search_tools/list: {search_tools: [{search_tool_name: brave-search}]}
-      /v1/mcp/server: [{server_name: context7}]
+      /v1/mcp/server: [{server_name: context7}, {server_name: example_docs}]
     routes:
       full: "{{ routes_common | combine({'/v1/models': {'data': [{'id': 'gw-chat'}, {'id': 'claude-x'}]}}) }}"
       no_alias: "{{ routes_common | combine({'/v1/models': {'data': [{'id': 'claude-x'}]}}) }}"
@@ -30,6 +30,8 @@
       litellm_brave_search_api_key: "molecule-brave-placeholder"
       litellm_brave_search_tool_name: brave-search
       litellm_mcp_context7_enabled: true
+      # A server declared in config.yaml, registered by the fake gateways beside the shim's.
+      litellm_mcp_servers: {example_docs: {url: "https://mcp.example.com/mcp"}}
     gate_fail: does not list the aliases
     deferred: deferred to a real run
   tasks:
@@ -95,6 +97,25 @@
               expect: "{{ gate_fail }}"
               vars: "{{ base | combine({'litellm_host_port': port_no_alias, 'litellm_open_webui_host_port': port_no_alias,
                                         'litellm__config_changed': false}) }}"
+            # A declared MCP server the gateway did not register fails by name, the shim's
+            # server and the other declared one being there.
+            - name: check-unchanged-mcp-server-missing
+              probe: "{{ probe }}"
+              check: true
+              pass: false
+              expect: "The MCP servers ['example_missing'] are NOT registered"
+              vars: "{{ base | combine({'litellm_host_port': port_full, 'litellm_open_webui_host_port': port_full,
+                                        'litellm__config_changed': false,
+                                        'litellm_mcp_servers': base.litellm_mcp_servers
+                                                               | combine({'example_missing': {'url': 'https://mcp.example.com/mcp'}})}) }}"
+            # ... and only with the shim off is a declared server still read back.
+            - name: check-unchanged-mcp-server-no-shim
+              probe: "{{ probe }}"
+              check: true
+              pass: true
+              expect: "ok=13   changed=0    unreachable=0    failed=0    skipped=1"
+              vars: "{{ base | combine({'litellm_host_port': port_full, 'litellm_open_webui_host_port': port_full,
+                                        'litellm__config_changed': false, 'litellm_mcp_context7_enabled': false}) }}"
             # Near-miss: outside --check the config change was applied, so a missing alias is a failure.
             - name: real-config-changed-no-alias
               probe: "{{ probe }}"
