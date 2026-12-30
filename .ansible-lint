@@ -14,3 +14,6 @@ skip_list:
   # Generated argument specs and resolvers carry long Jinja expressions.
   - yaml[line-length]
   - yaml[truthy]
+  # It refuses most kinds of entry in tests/sanity/ignore-*.txt, whatever the file. Those entries
+  # predate it, and ansible-test itself fails on one that no longer applies.
+  - sanity[cannot-ignore]

@@ -182,7 +182,7 @@
 # `docker inspect`) but the hook declines to remap its user to root, which would defeat its own
 # privilege dropping. So the container owns its state directory, by design — this task only
 # guarantees the path EXISTS so docker cannot invent it as an empty mount.
-- name: Ensure the agent's state directory exists
+- name: Ensure the agent's state directory exists # noqa: risky-file-permissions (no mode: the reason is above)
   ansible.builtin.file:
     path: "{{ hermes_config_dir }}/data"
     state: directory

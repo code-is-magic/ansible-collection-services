@@ -1,8 +1,22 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# managed by template-core (each stack ignores its own build output in <stack>/.gitignore)
+.env
+.venv/
+*.rej
+*.orig
+.DS_Store
+.claude/settings.local.json
+# Claude Code's agents work here, each in a git worktree of this repo
+/.claude/worktrees/
+# local-only directories: only their PURPOSE.md is committed
+/logs/*
+!/logs/PURPOSE.md
+/data/*
+!/data/PURPOSE.md
+
+# --- project-specific ---
 __pycache__/
 *.py[cod]
 .pytest_cache/
-.venv/
 venv/
 # ansible-test output and built artifacts
 tests/output/
@@ -10,7 +24,5 @@ dist/
 *.tar.gz
 # a private pattern file or gate report must never be committed here
 .disclosure/
-# scratch worktrees
-.claude/worktrees/
 # collections installed for molecule (ansible-galaxy collection install -p collections.galaxy)
 collections.galaxy/

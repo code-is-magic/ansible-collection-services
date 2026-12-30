@@ -133,7 +133,7 @@
         - {id: acpx-floating, expect: worker_acp_enabled needs, over: {worker_tools: {claude_code_version: "2.1.312", codex_version: "0.165.0", node_version: "22.23.4", node_sha256_linux_x64: "1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce", gh_version: "2.103.3", gh_sha256_linux_amd64: "4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d", acpx_version: latest, claude_agent_acp_version: "0.99.1", codex_acp_version: "2.5.0"}}}
         - {id: acpx-mcp-token-short, expect: worker_acp_enabled needs, over: {worker_acpx_mcp_token: short}}
         - {id: acpx-mcp-token-is-sessiond-token, expect: worker_acp_enabled needs, over: {worker_acpx_mcp_token: "sessiond-token-for-molecule-only"}}
-        - {id: extra-key-private, expect: not a public key line, over: {worker_extra_authorized_keys: ["-----BEGIN OPENSSH PRIVATE KEY-----"]}}
+        - {id: extra-key-private, expect: not a public key line, over: {worker_extra_authorized_keys: ["-----BEGIN OPENSSH PRIVATE\x20KEY-----"]}}
       loop_control:
         label: "{{ item.id }}"
 

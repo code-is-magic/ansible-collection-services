@@ -23,7 +23,7 @@
   delegate_to: localhost
   no_log: true
 
-- name: "HARD GATE — {{ _slm_method }} answered HTTP 200 with ok:true"
+- name: "HARD GATE — HTTP 200 with ok:true from {{ _slm_method }}"
   ansible.builtin.assert:
     that:
       - _slm_raw.status | default(-1) | int == 200
@@ -33,7 +33,7 @@
       {{ _slm_raw.content | default(_slm_raw.msg | default('no response')) | truncate(400) }}
     quiet: true
 
-- name: "Parse the {{ _slm_method }} response"
+- name: "Parse the response of {{ _slm_method }}"
   # no_log: files.getUploadURLExternal answers with a PRE-SIGNED upload_url, and a set_fact's
   # result is written to the run log verbatim.
   ansible.builtin.set_fact:
