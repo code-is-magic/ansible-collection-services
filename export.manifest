@@ -470,6 +470,7 @@ roles/service_litellm/molecule/default/probe_readbacks.yml
 roles/service_litellm/molecule/default/verify.yml
 roles/service_litellm/tasks/_alias_options_gate.yml
 roles/service_litellm/tasks/_mcp_servers_gate.yml
+roles/service_litellm/tasks/_moved.yml
 roles/service_litellm/tasks/_owui_api_client.yml
 roles/service_litellm/tasks/_owui_connections_merge.yml
 roles/service_litellm/tasks/_readbacks.yml

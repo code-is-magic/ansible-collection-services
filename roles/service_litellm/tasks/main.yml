@@ -4,6 +4,9 @@
 # Render config, ensure the shared network, converge the stack, restart only on a real config
 # change, then PROVE the result with read-backs rather than trusting the deploy's own exit code.
 
+- name: Say that this role moved
+  ansible.builtin.include_tasks: _moved.yml
+
 - name: Store vars
   ansible.builtin.set_fact:
     # Which providers actually resolved. Computed once, asserted below, and reused by the

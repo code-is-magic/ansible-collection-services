@@ -23,6 +23,9 @@
 # check_model_access refuses an unregistered model to everyone else. This entrypoint creates no
 # model row, so a connection added here is admin-only until someone grants access in the UI.
 
+- name: Say that this role moved
+  ansible.builtin.include_tasks: _moved.yml
+
 - name: Define the Open WebUI admin API client
   ansible.builtin.include_tasks: _owui_api_client.yml
 

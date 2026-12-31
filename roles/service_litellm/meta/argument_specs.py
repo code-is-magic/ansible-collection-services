@@ -13,6 +13,7 @@ argument_specs = ArgumentSpecs(
         "main": ArgumentSpec(
             short_description="Deploy the LiteLLM gateway, Open WebUI and Postgres as one stack",
             description=[
+                "DEPRECATED, removed in 3.0.0. Moved to richard_lynch.litellm.litellm.",
                 "Deploys three containers as a single compose project: the LiteLLM proxy, its",
                 "Postgres database, and Open WebUI pointed at the proxy over the compose-internal",
                 "network.",
@@ -574,6 +575,7 @@ argument_specs = ArgumentSpecs(
         "open_webui_connections": ArgumentSpec(
             short_description="Converge extra OpenAI-compatible connections in a running Open WebUI",
             description=[
+                "DEPRECATED, removed in 3.0.0. Moved to richard_lynch.litellm.litellm.",
                 "Adds or updates each declared connection in Open WebUI's own connection list",
                 "through its admin API, leaving every connection it does not declare untouched --",
                 "including the LiteLLM one the stack is deployed with.",
@@ -649,6 +651,7 @@ argument_specs = ArgumentSpecs(
         "open_webui_task_model": ArgumentSpec(
             short_description="Set Open WebUI's external task model, and no other task setting",
             description=[
+                "DEPRECATED, removed in 3.0.0. Moved to richard_lynch.litellm.litellm.",
                 "Open WebUI runs title, tag and follow-up generation for chats with an external",
                 "model on task.model.external; empty means the chat's own model. The task config",
                 "API replaces every task setting at once, so this reads the config, changes that",

@@ -9,6 +9,12 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.18.0] — 2026-12-31
+
+### Deprecated
+
+- `service_litellm` moved to [`richard_lynch.litellm.litellm`](https://github.com/code-is-magic/ansible-collection-litellm) (`richard_lynch.litellm` 1.3.0 or later) and is removed here in 3.0.0. It still works and renders the same files; every run now says that it moved. The settings and entry points keep their names, so a caller changes only the role's name. See https://github.com/code-is-magic/ansible-collection-litellm/issues/20.
+
 ## [2.17.1] — 2026-12-31
 
 ### Security
