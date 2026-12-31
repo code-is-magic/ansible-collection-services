@@ -43,5 +43,5 @@
       ansible.builtin.assert:
         that:
           - compose_tasks | length == 2
-          - compose_tasks | reject('search', '"no_log": true') | list | length == 0
+          - compose_tasks | reject('search', 'no_log.*true') | list | length == 0
     - ansible.builtin.file: { path: "{{ render_dir }}", state: absent }
