@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   ci:
-    uses: Richard-Lynch/ansible-devkit/.github/workflows/reusable-ci.yml@55b2fd7ae8083d4303284478f2d3e3c6d502f51c # v0.7.1
+    uses: Richard-Lynch/ansible-devkit/.github/workflows/reusable-ci.yml@419c69aba5c932d3ff96ea1f979964bcb120cfae # v0.8.0
     with:
       kind: collection
       # Every ansible-core this collection supports: meta/runtime.yml requires_ansible >=2.19.0.

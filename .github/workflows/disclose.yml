@@ -16,4 +16,4 @@ permissions:
 
 jobs:
   disclose:
-    uses: Richard-Lynch/ansible-devkit/.github/workflows/reusable-disclose.yml@55b2fd7ae8083d4303284478f2d3e3c6d502f51c # v0.7.1
+    uses: Richard-Lynch/ansible-devkit/.github/workflows/reusable-disclose.yml@419c69aba5c932d3ff96ea1f979964bcb120cfae # v0.8.0
