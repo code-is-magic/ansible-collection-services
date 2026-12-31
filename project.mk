@@ -32,5 +32,5 @@ endif
 # layout), so the ansible stack's targets (ansible/stack.mk) check and build the root.
 ANSIBLE_COLLECTION := .
 # meta/runtime.yml supports ansible-core 2.19 on. The devcontainer's Python 3.14 is too new for
-# 2.19, so that version stays with ansible-devkit's `ci / collection (2.19)`.
+# 2.19, so no check tests that version.
 ANSIBLE_CORE_VERSIONS := 2.20 2.21
