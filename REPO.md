@@ -25,7 +25,6 @@ below are generated: `make docs-index` rewrites them, and `make lint` fails whil
 **Directories**
 
 - [`ansible/`](ansible/PURPOSE.md): The ansible stack - an Ansible collection, its checks, its make targets and its release to Galaxy.
-- [`ci/`](ci/PURPOSE.md): The script that selects which molecule scenarios a change needs.
 - [`data/`](data/PURPOSE.md): Local datasets, exports and large fixtures for this checkout.
 - [`docs/`](docs/PURPOSE.md): This project's documentation, committed and reviewed like code.
 - [`logs/`](logs/PURPOSE.md): Agent session output, run logs and scratch files for this checkout.

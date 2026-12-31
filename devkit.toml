@@ -1,16 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# devkit.toml — this collection's data for `devkit check all` (ansible-devkit). A key a check
-# REQUIRES has no default there: an empty list is the explicit way to say "none here".
-
-[checks]
-# Gates `devkit check all` leaves out, each with its reason; printed as SKIPPED in the summary.
-skip = [
-  { name = "ha-restart-validated", reason = "this collection contains no Home Assistant plays or modules" },
-  { name = "traps-are-checked", reason = "this collection has no trap rulebook; the rules live in ansible-devkit" },
-  { name = "docs-drift", reason = "this collection has no rulebook of its own; the rules live in ansible-devkit" },
-  { name = "ci-covers-hook-tests", reason = "unit tests are collected by ansible-test units, which runs every file under tests/unit" },
-]
+# devkit.toml — this collection's data for ansible-devkit's checks (`make ansible-gates`). A key a
+# check REQUIRES has no default there: an empty list is the explicit way to say "none here".
 
 [paths]
 vendored = ["tests/output/"]
@@ -57,18 +48,8 @@ config_dir_aliases = { hermes_config_dir = "/data" }
 # confined_io module the root-run host scripts use.
 helper_names = "agent_dir.py / confined_io"
 
-[ha_restart]
-supervisor_modules = []
-
 [molecule]
 selector = "ci/affected-scenarios.sh"
-
-[trap_hits]
-log_dir = "var/trap-hits"
-
-[boundary]
-engine_roots = ["roles", "plugins"]
-patterns = []
 
 [dependencies]
 # devkit check dependencies (DEP-02..05). One requirements file is pip-installed: the boot test's

@@ -1,10 +1,3 @@
-.githooks/pre-commit shebang # template-core's, not collection content
-.githooks/pre-push shebang # template-core's, not collection content
-ansible/collection.py pylint:disallowed-name # template-core's, not collection content
-ci/affected-scenarios.sh shellcheck:SC2086
-ci/affected-scenarios.sh shellcheck:SC2164
-docs/template/ansible.md no-smart-quotes # template-core's, not collection content
-make/prek_lint.py pylint:disallowed-name # template-core's, not collection content
 plugins/modules/slack_channels.py replace-urlopen
 roles/config_agent_state/files/agent_state.py pylint:disallowed-name
 roles/config_agent_state/files/agent_state.py pylint:subprocess-run-check
@@ -89,4 +82,3 @@ roles/service_hermes/scripts/test_policy_preflight.py shebang
 roles/service_hosting/templates/hosting-reaper.py.j2 shebang
 roles/slack_channels/tests/stub_slack.py shebang
 roles/slack_channels/tests/test_slack_channels.py shebang
-tools/dev.py pylint:disallowed-name # template-core's, not collection content

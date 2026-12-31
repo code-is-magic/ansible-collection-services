@@ -84,7 +84,6 @@ build_ignore:
   - "*.rej"
   # the repo's own tooling
   - .ansible-lint
-  - ci
   - configured_roles.txt
   - roles/*/defaults/SKIP
   - .github

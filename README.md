@@ -49,16 +49,15 @@ Requires ansible-core >=2.19.0.
 ## Development
 
 ```sh
-make check                          # every check of the new stack, in the devcontainer
+make check                          # the checks CI runs in the devcontainer
 make ansible-sanity ansible-test    # ansible-test on its own
 make ansible-build                  # the tarball a release publishes: tracked files only, into ansible/dist
 ```
 
-Two sets of checks run side by side for now. The Ansible stack of
+CI, the disclosure gate and releases are the Ansible stack of
 [template-core](https://github.com/Richard-Lynch/template-core)
-([docs/template/ansible.md](docs/template/ansible.md)) also releases the collection. The older
-`ci` and `disclose` workflows call [ansible-devkit](https://github.com/Richard-Lynch/ansible-devkit)
-at v0.7.1 and go once the new checks are the required ones. `role-boot` starts the services for real.
+([docs/template/ansible.md](docs/template/ansible.md)). CI tests ansible-core 2.20 and 2.21. The
+`role-boot` workflow starts the services for real.
 
 A release is a merged pull request that bumps `version` in `galaxy.yml` and adds the matching
 `CHANGELOG.md` section. `export.manifest` lists every tracked path; update it in the same commit as
