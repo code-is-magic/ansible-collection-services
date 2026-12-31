@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for namespace validation and scoped token minting."""
 
+import base64
 import contextlib
 import io
 import json
@@ -52,6 +53,43 @@ class NamespaceTest(unittest.TestCase):
                         self.assertEqual(error.exception.status, 422)
                         self.assertIn("Example", str(error.exception))
 
+    def test_a_second_owner_is_named_in_full_and_a_third_is_refused(self):
+        cfgs = (
+            (broker, {"repo_owner": "Example", "other_apps": {"Other-Org": {}}}),
+            (sessiond, {"repo_owner": "Example", "other_repo_owners": ["Other-Org"]}),
+        )
+        for module, cfg in cfgs:
+            cfg["repos_exclude"] = ["Private", "other-org/Secret"]
+            for value, full in {
+                "x": "Example/x",
+                "example/x": "Example/x",
+                "Other-Org/x": "Other-Org/x",
+                "other-org/x": "Other-Org/x",
+                # excluded in the other owner only
+                "Example/secret": "Example/secret",
+            }.items():
+                with self.subTest(module=module.__name__, value=value):
+                    _name, url = module.resolve_repo(cfg, value)
+                    self.assertEqual(url, f"https://github.com/{full}.git")
+                    self.assertEqual(module.repo_owner(cfg, value), full.split("/", maxsplit=1)[0])
+            for value in (
+                "third/x",
+                "Other-Org-evil/x",
+                "Other-Orgx/x",
+                "Other-Org/x/y",
+                "Other-Org/",
+                "/x",
+                "Оther-Org/x",
+                "other-org/secret",
+                # a bare exclusion holds for every owner
+                "other-org/private",
+            ):
+                with self.subTest(module=module.__name__, value=value):
+                    with self.assertRaises(module.RefusedError) as error:
+                        module.resolve_repo(cfg, value)
+                    self.assertEqual(error.exception.status, 422)
+                    self.assertIn("Example, Other-Org", str(error.exception))
+
 
 class MintTest(unittest.TestCase):
     def setUp(self):
@@ -90,6 +128,45 @@ class MintTest(unittest.TestCase):
             },
         )
 
+    def test_each_owner_gets_its_own_app(self):
+        self.cfg["other_apps"] = {"Other": {"app_id": "77", "private_key_file": "/other-key"}}
+        used = []
+
+        def sign(key, message):
+            payload = message.decode().split(".")[1]
+            claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+            used.append((claims["iss"], key))
+            return b"signature"
+
+        def http(method, url, headers, body=None):
+            self.calls.append((method, url, body))
+            owner = url.split("/repos/")[1].split("/")[0] if method == "GET" else self.owner
+            self.owner = owner
+            if method == "GET":
+                return {"id": 1, "account": {"login": owner}}
+            return dict(
+                self.response, repositories=[{"name": "repo", "full_name": f"{owner}/repo"}]
+            )
+
+        instance = broker.Broker(self.cfg, http=http, sign=sign)
+        for value, full, app in (
+            ("repo", "Example/repo", ("42", "/key")),
+            ("example/repo", "Example/repo", ("42", "/key")),
+            ("other/repo", "Other/repo", ("77", "/other-key")),
+        ):
+            with self.subTest(value=value):
+                used.clear()
+                self.calls.clear()
+                result = instance.mint(value)
+                self.assertEqual(result["repo"], full)
+                self.assertEqual(used, [app])
+                self.assertIn(f"/repos/{full}/installation", self.calls[0][1])
+                self.assertEqual(self.calls[1][2]["repositories"], ["repo"])
+        used.clear()
+        with self.assertRaises(broker.RefusedError) as error:
+            instance.mint("third/repo")
+        self.assertEqual((error.exception.status, used), (422, []))
+
     def test_config_template_actions_is_opt_in(self):
         template = Path(__file__).resolve().parents[1] / "templates/coder-token-broker.json.j2"
         env = jinja2.Environment()
@@ -102,6 +179,7 @@ class MintTest(unittest.TestCase):
             coder_token_broker_app_id="42",
             worker_repo_owner="Example",
             worker_repos_exclude=[],
+            coder_token_broker_other_apps=[],
         )
         for enabled in (False, True):
             with self.subTest(enabled=enabled):
@@ -112,6 +190,28 @@ class MintTest(unittest.TestCase):
                 )
                 self.assertEqual(result["permissions"].get("actions"), "read" if enabled else None)
                 self.assertEqual(len(result["permissions"]), 5 if enabled else 4)
+                self.assertNotIn("other_apps", result)
+        result = json.loads(
+            env.from_string(template.read_text()).render(
+                **dict(
+                    variables,
+                    coder_token_broker_other_apps=[
+                        {"owner": "Other", "app_id": 77, "private_key": "SECRET-KEY"}
+                    ],
+                ),
+                coder_token_broker_actions_read=True,
+            )
+        )
+        self.assertEqual(
+            result["other_apps"],
+            {
+                "Other": {
+                    "app_id": "77",
+                    "private_key_file": "/etc/coder-token-broker/private-key-Other.pem",
+                }
+            },
+        )
+        self.assertNotIn("SECRET-KEY", json.dumps(result))
 
     def test_canonical_repository_casing_and_scope(self):
         self.cfg["repo_owner"] = "owner"

@@ -138,26 +138,37 @@ class BrokerClient:
             raise RefusedError("token broker: request or response failed", 502) from None
 
 
+def permitted_owners(cfg: dict) -> list[str]:
+    """The owners a repository may belong to; a bare repository name means the first."""
+    owners = [cfg.get("repo_owner", ""), *cfg.get("other_repo_owners", [])]
+    if not all(isinstance(o, str) and re.fullmatch(r"[A-Za-z0-9-]+", o) for o in owners):
+        raise RefusedError("repository owner namespace is not configured", 422)
+    return owners
+
+
+def repo_owner(cfg: dict, repo: Any) -> str:
+    """The configured owner that OWNER/NAME or a bare NAME belongs to, in its configured spelling."""
+    owners = permitted_owners(cfg)
+    if isinstance(repo, str) and "/" not in repo:
+        return owners[0]
+    if isinstance(repo, str) and repo.isascii():
+        for owner in owners:
+            if repo.split("/")[0].casefold() == owner.casefold():
+                return owner
+    raise RefusedError(
+        f"repository is not permitted in owner namespace {', '.join(owners)}", 422
+    )
+
+
 def resolve_repo(cfg: dict, repo: Any) -> tuple[str, str]:
-    """Resolve a repository within the configured owner namespace."""
-    # Deliberate installation choice: namespace plus an explicit exclude list.
-    owner = cfg.get("repo_owner", "")
-    message = f"repository is not permitted in owner namespace {owner}"
-    if (
-        not isinstance(repo, str)
-        or not isinstance(owner, str)
-        or not re.fullmatch(r"[A-Za-z0-9-]+", owner)
-    ):
-        raise RefusedError(message, 422)
+    """Resolve a repository within the configured owner namespaces."""
+    # Deliberate installation choice: namespaces plus an explicit exclude list.
+    owner = repo_owner(cfg, repo)
+    message = f"repository is not permitted in owner namespace {', '.join(permitted_owners(cfg))}"
     parts = repo.split("/")
-    if len(parts) == 2:
-        if not re.fullmatch(r"[A-Za-z0-9-]+", parts[0]) or parts[0].casefold() != owner.casefold():
-            raise RefusedError(message, 422)
-        name = parts[1]
-    elif len(parts) == 1:
-        name = parts[0]
-    else:
+    if len(parts) > 2:
         raise RefusedError(message, 422)
+    name = parts[-1]
     if (
         not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", name)
         or ".." in name
@@ -1882,13 +1893,18 @@ class Supervisor:
     def create(self, card_id: Any, repo: Any, branch: Any = None) -> dict:
         card = validate_card_id(card_id)
         name, url = resolve_repo(self.cfg, repo)
-        repo_full = f"{self.cfg['repo_owner']}/{name}"
+        owner = repo_owner(self.cfg, repo)
+        repo_full = f"{owner}/{name}"
+        # Another owner's repository of the same name gets its own cache and its own base-branch key.
+        # "+" is in no GitHub name, so the folder is never one of the first owner's repositories.
+        first = owner == permitted_owners(self.cfg)[0]
+        cache = name if first else f"{owner}+{name}"
         branch = validate_branch(branch if branch else f"card/{card}")
         with self.lock:
             records = self._load()
             if card in records:
                 raise RefusedError(f"card {card} already has a session (one session per card)", 409)
-            src = self.work_root / "repos" / name
+            src = self.work_root / "repos" / cache
             dest = self.work_root / "worktrees" / card
             if dest.exists() or dest.is_symlink():
                 raise RefusedError(
@@ -1915,7 +1931,7 @@ class Supervisor:
                     git(["-C", str(src), "fetch", "--prune", "origin"], True)
                 else:
                     git(["clone", url, str(src)], True)
-                base = self.cfg.get("repo_base_branches", {}).get(name)
+                base = self.cfg.get("repo_base_branches", {}).get(name if first else repo_full)
                 if not base:
                     output = git(["-C", str(src), "ls-remote", "--symref", "origin", "HEAD"], True)
                     match = re.search(r"(?m)^ref: refs/heads/([^\s]+)\s+HEAD$", output)
@@ -2442,7 +2458,7 @@ class Supervisor:
                 isinstance(owner, dict)
                 and isinstance(owner.get("login"), str)
                 and owner["login"].isascii()
-                and owner["login"].casefold() == self.cfg["repo_owner"].casefold()
+                and owner["login"].casefold() == slug.split("/")[0].casefold()
                 and pr.get("isCrossRepository") is False
                 and pr.get("headRefName") == rec["branch"]
                 and (sha is None or pr.get("headRefOid", "").lower() == sha)

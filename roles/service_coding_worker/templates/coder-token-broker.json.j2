@@ -1,4 +1,9 @@
-{{ {
+{#- Each further owner's App; the key files are written by tasks/token_broker.yml. -#}
+{%- set _other = {} -%}
+{%- for app in coder_token_broker_other_apps -%}
+{%- set _ = _other.update({app.owner: {'app_id': app.app_id | string, 'private_key_file': '/etc/coder-token-broker/private-key-' ~ app.owner ~ '.pem'}}) -%}
+{%- endfor -%}
+{{ ({
   'listen_host': coder_token_broker_listen_host,
   'listen_port': coder_token_broker_listen_port | int,
   'bearer_token_file': '/etc/coder-token-broker/bearer',
@@ -8,4 +13,4 @@
   'repos_exclude': worker_repos_exclude | list,
   'permissions': ({'contents': 'write', 'pull_requests': 'write', 'checks': 'read', 'statuses': 'read'} | combine({'actions': 'read'} if coder_token_broker_actions_read | bool else {})),
   'api_url': 'https://api.github.com'
-} | to_nice_json }}
+} | combine({'other_apps': _other} if _other else {})) | to_nice_json }}

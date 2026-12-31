@@ -25,26 +25,37 @@ class RefusedError(Exception):
         self.status = status
 
 
+def permitted_owners(cfg: dict) -> list[str]:
+    """The owners a repository may belong to; a bare repository name means the first."""
+    owners = [cfg.get("repo_owner", ""), *cfg.get("other_apps", {})]
+    if not all(isinstance(o, str) and re.fullmatch(r"[A-Za-z0-9-]+", o) for o in owners):
+        raise RefusedError("repository owner namespace is not configured", 422)
+    return owners
+
+
+def repo_owner(cfg: dict, repo: Any) -> str:
+    """The configured owner that OWNER/NAME or a bare NAME belongs to, in its configured spelling."""
+    owners = permitted_owners(cfg)
+    if isinstance(repo, str) and "/" not in repo:
+        return owners[0]
+    if isinstance(repo, str) and repo.isascii():
+        for owner in owners:
+            if repo.split("/")[0].casefold() == owner.casefold():
+                return owner
+    raise RefusedError(
+        f"repository is not permitted in owner namespace {', '.join(owners)}", 422
+    )
+
+
 def resolve_repo(cfg: dict, repo: Any) -> tuple[str, str]:
-    """Resolve a repository within the configured owner namespace."""
-    # Deliberate installation choice: namespace plus an explicit exclude list.
-    owner = cfg.get("repo_owner", "")
-    message = f"repository is not permitted in owner namespace {owner}"
-    if (
-        not isinstance(repo, str)
-        or not isinstance(owner, str)
-        or not re.fullmatch(r"[A-Za-z0-9-]+", owner)
-    ):
-        raise RefusedError(message, 422)
+    """Resolve a repository within the configured owner namespaces."""
+    # Deliberate installation choice: namespaces plus an explicit exclude list.
+    owner = repo_owner(cfg, repo)
+    message = f"repository is not permitted in owner namespace {', '.join(permitted_owners(cfg))}"
     parts = repo.split("/")
-    if len(parts) == 2:
-        if not re.fullmatch(r"[A-Za-z0-9-]+", parts[0]) or parts[0].casefold() != owner.casefold():
-            raise RefusedError(message, 422)
-        name = parts[1]
-    elif len(parts) == 1:
-        name = parts[0]
-    else:
+    if len(parts) > 2:
         raise RefusedError(message, 422)
+    name = parts[-1]
     if (
         not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", name)
         or ".." in name
@@ -105,7 +116,9 @@ class Broker:
 
     def mint(self, repo: Any) -> dict:
         name, _url = resolve_repo(self.cfg, repo)
-        owner = self.cfg["repo_owner"]
+        owner = repo_owner(self.cfg, repo)
+        # Each owner's own App, never another's: the first owner's is at the top level.
+        app = self.cfg if owner == self.cfg["repo_owner"] else self.cfg["other_apps"][owner]
         permissions = {
             "contents": "write",
             "pull_requests": "write",
@@ -120,10 +133,10 @@ class Broker:
             now = int(time.time())
             header = b64(json.dumps({"alg": "RS256", "typ": "JWT"}).encode())
             payload = b64(
-                json.dumps({"iat": now - 60, "exp": now + 540, "iss": self.cfg["app_id"]}).encode()
+                json.dumps({"iat": now - 60, "exp": now + 540, "iss": app["app_id"]}).encode()
             )
             message = f"{header}.{payload}".encode()
-            jwt = message.decode() + "." + b64(self.sign(self.cfg["private_key_file"], message))
+            jwt = message.decode() + "." + b64(self.sign(app["private_key_file"], message))
             headers = {
                 "Authorization": "Bearer " + jwt,
                 "Accept": "application/vnd.github+json",
@@ -243,7 +256,7 @@ def make_handler(broker: Broker, bearer: str):
                     raise ValueError()
                 card = candidate
                 name, _url = resolve_repo(broker.cfg, data.get("repo"))
-                repo = f"{broker.cfg['repo_owner']}/{name}"
+                repo = f"{repo_owner(broker.cfg, data.get('repo'))}/{name}"
                 result = broker.mint(repo)
                 self.respond(200, result, card, repo)
             except RefusedError as exc:

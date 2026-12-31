@@ -219,12 +219,17 @@ provide.
 In practice set these in the worker's host_vars rather than inline. The worker
 accepts any repository in `worker_repo_owner`, except names in
 `worker_repos_exclude`. This is a deliberate installation choice: namespace plus
-explicit exclude list, declared in inventory. The exclude list is required; an
+explicit exclude list, declared in inventory. `worker_other_repo_owners` adds
+further owners: a card names their repositories as `OWNER/NAME`, and a bare name
+still means `worker_repo_owner`. A bare name in the exclude list is refused for
+every owner; `OWNER/NAME` is refused for that owner alone. The exclude list is required; an
 empty list explicitly excludes nothing. It clones a repository on demand,
 fetches it for later cards, and uses the remote default branch unless
-`worker_repo_base_branches` supplies an override.
+`worker_repo_base_branches` supplies an override (keyed by name, or by
+`OWNER/NAME` for a repository of a further owner).
 
-Shared full repository caches live at `work_root/repos/<name>`; card copies live
+Shared full repository caches live at `work_root/repos/<name>`, or
+`work_root/repos/<owner>+<name>` for a further owner; card copies live
 at `work_root/worktrees/<card>`. Earlier caches at `work_root/<name>` are no
 longer used and may be removed after checking they are not needed.
 
@@ -261,6 +266,17 @@ optional port, plus the same owner and exclusions as the worker:
         coder_token_broker_listen_port: 7693
         worker_repo_owner: example-org
         worker_repos_exclude: [archived-repo]
+```
+
+For each owner in `worker_other_repo_owners`, give the broker that owner's own
+App. A token for `OWNER/NAME` comes from that owner's App and no other, and an
+owner without one is refused:
+
+```yaml
+        coder_token_broker_other_apps:
+          - owner: other-org
+            app_id: "{{ vault_other_app_id }}"
+            private_key: "{{ vault_other_app_private_key }}"
 ```
 
 Set `worker_token_broker_url` to the broker's HTTP(S) URL and

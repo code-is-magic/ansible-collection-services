@@ -9,6 +9,13 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.17.0] — 2026-12-31
+
+### Added
+
+- `service_coding_worker`: `worker_other_repo_owners` (default `[]`: `sessiond.json` is the same bytes as before), further GitHub owners whose repositories a card may name as `OWNER/NAME`. A bare name still means `worker_repo_owner`. A repository of a further owner has its own cache, `work_root/repos/<owner>+<name>`, and its base branch override is keyed `OWNER/NAME`, so two repositories of the same name share nothing. A bare name in `worker_repos_exclude` is refused for every owner.
+- `service_coding_worker`, entry point `token_broker`: `coder_token_broker_other_apps` (default `[]`: `config.json` is the same bytes as before), one entry per further owner with its `owner`, `app_id` and `private_key`. A token for `OWNER/NAME` is minted from that owner's own App, for that one repository and with the same permissions; an owner with no entry is refused. The keys are written as `/etc/coder-token-broker/private-key-<owner>.pem` (`0600`); removing an entry leaves its file in place.
+
 ## [2.16.0] — 2026-12-30
 
 ### Added

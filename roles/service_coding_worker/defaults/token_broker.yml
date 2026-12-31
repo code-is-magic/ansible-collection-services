@@ -14,3 +14,7 @@ coder_token_broker_actions_read__default: false
 
 # Broker listen port.
 coder_token_broker_listen_port__default: 7693
+
+# One entry per further owner, each with keys owner, app_id and private_key.
+# A repository named OWNER/NAME gets its token from its own owner's App.
+coder_token_broker_other_apps__default: []
