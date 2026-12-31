@@ -25,4 +25,14 @@
           - "'- \"5432:5432\"' in (_c_all.content | b64decode)"
           - "'127.0.0.1:5432' not in (_c_all.content | b64decode)"
         fail_msg: "postgres port binding wrong: {{ compose }}"
+    - name: No task that loops over the databases or their results may show its items (they carry passwords)
+      vars:
+        looping: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../tasks/main.yml') | from_yaml
+             | selectattr('loop', 'defined') | selectattr('loop', 'search', 'postgres_databases|_db_exists') }}
+      ansible.builtin.assert:
+        that:
+          - looping | length == 3
+          - looping | rejectattr('no_log', 'defined') | list | length == 0
+          - looping | rejectattr('no_log') | list | length == 0
     - ansible.builtin.file: { path: "{{ render_dir }}", state: absent }

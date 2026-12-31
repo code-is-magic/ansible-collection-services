@@ -127,6 +127,10 @@
     label: "check {{ item.name }}"
   register: _db_exists
   changed_when: false
+  check_mode: false # it only reads
+  failed_when: _db_exists.rc != 0 and not ansible_check_mode # a preview may come before the container
+  # The loop's items carry the owners' passwords.
+  no_log: true
 
 # createdb takes the db name + owner as CLI args (not a SQL string), so it isn't SQL-injectable.
 - name: Create each missing service database (owned by its role)
@@ -144,5 +148,6 @@
   loop: "{{ _db_exists.results }}"
   loop_control:
     label: "db {{ item.item.name }}"
+  no_log: true # so do these results
   when: item.stdout | trim != "1"
   changed_when: true
