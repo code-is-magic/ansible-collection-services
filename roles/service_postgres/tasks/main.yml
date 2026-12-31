@@ -49,11 +49,15 @@
     state: present
     # WARNING: always does not seem to work, freaks out about the networks
     recreate: auto
+  # Compose reads the env files, and its parse errors can quote a line of one. Run it on the host to see an error.
+  no_log: true
 
 - name: Restart docker stack
   community.docker.docker_compose_v2:
     project_src: "{{ postgres_config_dir }}"
     state: restarted
+  # Compose reads the env files, and its parse errors can quote a line of one. Run it on the host to see an error.
+  no_log: true
   when: deployment_config_changed or _postgres_env is changed
 
 # --- per-service databases + owner roles (e.g. grafana) -------------------------------------------
@@ -127,6 +131,13 @@
     label: "check {{ item.name }}"
   register: _db_exists
   changed_when: false
+  check_mode: false # it only reads
+  # A preview may come before the container.
+  failed_when: >-
+    _db_exists.rc != 0
+    and not (ansible_check_mode and _db_exists.stderr | default('') is search('No such container|is not running'))
+  # The loop's items carry the owners' passwords.
+  no_log: true
 
 # createdb takes the db name + owner as CLI args (not a SQL string), so it isn't SQL-injectable.
 - name: Create each missing service database (owned by its role)
@@ -144,5 +155,6 @@
   loop: "{{ _db_exists.results }}"
   loop_control:
     label: "db {{ item.item.name }}"
+  no_log: true # so do these results
   when: item.stdout | trim != "1"
   changed_when: true

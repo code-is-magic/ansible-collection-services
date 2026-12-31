@@ -9,6 +9,16 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [2.17.1] — 2026-12-31
+
+### Security
+
+- `service_postgres`: the two tasks that check for and create each service database hide their output. They loop over `postgres_databases`, whose items carry the owners' passwords: a failure, or a verbose run, could print one. So do the two that run Compose, whose errors can quote a line of a credential file.
+
+### Fixed
+
+- `service_postgres`: a preview (`--check`) reads which databases exist. It still doesn't report one it would create.
+
 ## [2.17.0] — 2026-12-31
 
 ### Added
