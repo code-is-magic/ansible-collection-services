@@ -13,11 +13,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Security
 
-- `service_postgres`: the two tasks that check for and create each service database hide their output. They loop over `postgres_databases`, whose items carry the owners' passwords: a failure, or a verbose run, could print one.
+- `service_postgres`: the two tasks that check for and create each service database hide their output. They loop over `postgres_databases`, whose items carry the owners' passwords: a failure, or a verbose run, could print one. So do the two that run Compose, whose errors can quote a line of a credential file.
 
 ### Fixed
 
-- `service_postgres`: a preview (`--check`) reads which databases exist, so it no longer reports each one as to be created.
+- `service_postgres`: a preview (`--check`) reads which databases exist. It still doesn't report one it would create.
 
 ## [2.17.0] — 2026-12-31
 

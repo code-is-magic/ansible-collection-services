@@ -35,4 +35,13 @@
           - looping | length == 3
           - looping | rejectattr('no_log', 'defined') | list | length == 0
           - looping | rejectattr('no_log') | list | length == 0
+    - name: Compose's errors, which can quote a credential, stay hidden
+      vars:
+        compose_tasks: >-
+          {{ lookup('ansible.builtin.file', playbook_dir ~ '/../../tasks/main.yml') | from_yaml
+             | map('to_json') | select('search', 'docker_compose_v2') }}
+      ansible.builtin.assert:
+        that:
+          - compose_tasks | length == 2
+          - compose_tasks | reject('search', '"no_log": true') | list | length == 0
     - ansible.builtin.file: { path: "{{ render_dir }}", state: absent }
