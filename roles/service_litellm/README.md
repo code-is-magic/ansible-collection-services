@@ -335,6 +335,13 @@ travels. Give such a URL as `os.environ/NAME` too, with the URL itself in
 `litellm_mcp_server_env`. The role cannot tell a key carried in a URL's
 **path** from any other path, so a URL like that also goes by reference.
 
+A reference keeps a value out of `config.yaml`, not out of the gateway. LiteLLM
+(read in v1.112.2) masks `client_secret` and `authentication_token`, but not a
+URL or a `static_headers` value: an admin sees both in `/v1/mcp/server` (other
+callers do not), and the debug log prints them. An `authorization_url` is sent
+to the browser of whoever signs in, so never put a key in that one. Where the
+upstream accepts it, send the key as `authentication_token`.
+
 **An empty list is not "none".** LiteLLM applies `allowed_tools` only when the
 list has an entry, so `allowed_tools: []` would offer every tool the upstream
 has, and it reads an empty `scopes` as unset and requests whatever the upstream
