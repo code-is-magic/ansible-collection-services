@@ -12,6 +12,9 @@
 #
 # Same authentication as open_webui_connections (tasks/_owui_api_client.yml).
 
+- name: Say that this role moved
+  ansible.builtin.include_tasks: _moved.yml
+
 - name: Load the Open WebUI API client
   ansible.builtin.include_tasks: _owui_api_client.yml
 

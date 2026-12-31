@@ -1,5 +1,13 @@
 # service_litellm
 
+> **Deprecated: this role moved to
+> [`richard_lynch.litellm.litellm`](https://github.com/code-is-magic/ansible-collection-litellm/tree/main/ansible/roles/litellm).**
+> It still works here and is removed in `richard_lynch.services` 3.0.0. To switch,
+> install `richard_lynch.litellm` 1.3.0 or later and change only the role's name: the
+> `litellm_*` settings and the entry points `open_webui_connections` and
+> `open_webui_task_model` keep theirs. 1.3.0 renders the same files as this copy.
+> Changes are made only there, and this copy ignores settings added since.
+
 Deploys **LiteLLM** — an OpenAI-compatible gateway in front of several LLM
 providers — together with its **Postgres** database, an optional **Redis** for
 state shared across the proxy's workers, and an **Open WebUI** chat frontend, as

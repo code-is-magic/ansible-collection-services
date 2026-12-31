@@ -3,7 +3,10 @@
 # config.yaml, every credential env file and the data directories. Imported by main.yml; also the
 # entrypoint the boot test renders through, so the test and a real converge share one set of tasks.
 
-# FIRST, before any file is written: this file is an entrypoint of its own (`tasks_from: config`),
+- name: Say that this role moved
+  ansible.builtin.include_tasks: _moved.yml
+
+# Then, before any file is written: this file is an entrypoint of its own (`tasks_from: config`),
 # and config.yaml must not be renderable without the gate that keeps a credential out of it (a
 # literal secret, a key in a URL) and refuses a list LiteLLM reads as "everything". Always
 # included: with nothing declared its per-server checks loop over no names, and a wrong shape (a
