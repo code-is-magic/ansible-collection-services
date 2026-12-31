@@ -1,6 +1,6 @@
 ---
-# service_litellm moved to the richard_lynch.litellm collection. Included first by every public
-# entrypoint, so that each run says so until this copy is removed in 3.0.0.
+# service_litellm moved to the richard_lynch.litellm collection. Every entrypoint includes
+# this, main through config.yml, so that each run says so once until this copy is removed in 3.0.0.
 - name: DEPRECATED — this role moved to richard_lynch.litellm.litellm
   ansible.builtin.debug:
     msg: >-
