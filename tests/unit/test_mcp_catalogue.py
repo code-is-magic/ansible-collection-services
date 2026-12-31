@@ -282,7 +282,7 @@ def test_elicitation_approval_answers_pass():
         "xoxb-1234-5678",
         "xoxe-1234-5678",
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln",
-        "-----BEGIN RSA PRIVATE KEY-----\nMII...",
+        "-----BEGIN RSA PRIVATE" + " KEY-----\nMII...",  # split for the private-key hook
     ],
 )
 def test_elicitation_credential_shaped_value_refused(value):

@@ -12,4 +12,3 @@ After=docker.service
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/env python3 /usr/local/lib/hermes-health/hermes_health_textfile.py --url http://127.0.0.1:{{ hermes_dashboard_host_port }}/api/status --out {{ hermes_preflight_textfile_dir }}/hermes_gateway.prom{% if hermes_hooks_expected | length > 0 %} --hooks-container {{ hermes_container_name }} --hooks-user {{ hermes_uid }}{% for c in hermes_hooks_expected %} "--hooks-expect={{ c }}"{% endfor %}{% endif %}
-

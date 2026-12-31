@@ -49,20 +49,20 @@ Requires ansible-core >=2.19.0.
 ## Development
 
 ```sh
-# from a checkout at ansible_collections/richard_lynch/services
-ansible-test sanity --docker
-ansible-test units --docker
-ansible-galaxy collection build
-devkit conform                  # the repository standard (ansible-devkit)
-devkit check all                # the static checks, configured by devkit.toml
+make check                          # every check of the new stack, in the devcontainer
+make ansible-sanity ansible-test    # ansible-test on its own
+make ansible-build                  # the tarball a release publishes: tracked files only, into ansible/dist
 ```
 
-CI, the disclosure gate and releases are the shared workflows of
-[ansible-devkit](https://github.com/Richard-Lynch/ansible-devkit), called from
-`.github/workflows/` at tag `v0.4.1`. A release is a merged pull
-request that bumps `version` in `galaxy.yml` and adds the matching
-`CHANGELOG.md` section. `export.manifest` lists every tracked path; update it in
-the same commit as any file added or removed.
+Two sets of checks run side by side for now. The Ansible stack of
+[template-core](https://github.com/Richard-Lynch/template-core)
+([docs/template/ansible.md](docs/template/ansible.md)) also releases the collection. The older
+`ci` and `disclose` workflows call [ansible-devkit](https://github.com/Richard-Lynch/ansible-devkit)
+at v0.7.1 and go once the new checks are the required ones. `role-boot` starts the services for real.
+
+A release is a merged pull request that bumps `version` in `galaxy.yml` and adds the matching
+`CHANGELOG.md` section. `export.manifest` lists every tracked path; update it in the same commit as
+any file added or removed.
 
 ## Licence
 

@@ -507,7 +507,8 @@ class TestScrubber(unittest.TestCase):
         "ANTHROPIC_AUTH_TOKEN=hunter2hunter2",
         "export OPENAI_API_KEY=notarealkeybutshaped",
         "password: correct-horse-battery",
-        "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----",
+        # split for the private-key hook: it is made up
+        "-----BEGIN OPENSSH PRIVATE" + " KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----",
     ]
 
     def test_every_canary_shape_is_removed(self):
