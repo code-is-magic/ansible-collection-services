@@ -68,6 +68,8 @@
           - cfg_lo.mcp_default_enabled == ['runner']
           - cfg_lo.repo_owner == 'example-org'
           - cfg_lo.repos_exclude == []
+          - "'other_repo_owners' not in cfg_lo"
+          - cfg_lan.other_repo_owners == ['other-org']
           - cfg_lo.agent_env_file == '/etc/worker/agent.env'
           - cfg_lo.card_tail_enabled == false
           - cfg_lan.card_tail_enabled == true

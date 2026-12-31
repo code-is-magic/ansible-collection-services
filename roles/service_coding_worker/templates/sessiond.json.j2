@@ -47,4 +47,4 @@
   'pr_reviewer_logins': worker_pr_reviewer_logins | list,
   'pr_ignore_bots': worker_pr_ignore_bots | bool,
   'pr_poll_seconds': worker_pr_poll_seconds | int,
-} | combine(_acp)) | to_nice_json }}
+} | combine({'other_repo_owners': worker_other_repo_owners | list} if worker_other_repo_owners else {}) | combine(_acp)) | to_nice_json }}

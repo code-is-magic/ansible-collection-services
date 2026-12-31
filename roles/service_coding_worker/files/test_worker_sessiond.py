@@ -110,6 +110,69 @@ class TestRepoScope(unittest.TestCase):
                     (name, f"https://github.com/example-org/{name}.git"),
                 )
 
+    def test_the_same_name_in_two_owners_shares_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, calls = Path(tmp), []
+
+            def runner(cmd, **kwargs):
+                calls.append(cmd)
+                out = {"ls-remote": "ref: refs/heads/main\tHEAD\n", "rev-parse": "a" * 40 + "\n"}
+                return subprocess.CompletedProcess(
+                    cmd, 0, next((v for k, v in out.items() if k in cmd), ""), ""
+                )
+
+            sup = ws.Supervisor(
+                {
+                    "state_dir": str(root / "state"),
+                    "work_root": str(root / "work"),
+                    "repo_owner": "example-org",
+                    "other_repo_owners": ["other-org"],
+                    "repo_base_branches": {"project": "develop", "other-org/project": "trunk"},
+                },
+                runner,
+            )
+            for card, repo, full, folder, base in (
+                ("c1", "project", "example-org/project", "project", "develop"),
+                ("c2", "Other-Org/project", "other-org/project", "other-org+project", "trunk"),
+            ):
+                with self.subTest(repo=repo):
+                    calls.clear()
+                    rec = sup.create(card, repo)
+                    self.assertEqual((rec["repo"], rec["repo_full"]), ("project", full))
+                    cache = str(root / "work" / "repos" / folder)
+                    self.assertTrue(
+                        any(c[-2:] == [f"https://github.com/{full}.git", cache] for c in calls)
+                    )
+                    self.assertTrue(
+                        any(f"refs/remotes/origin/{base}^{{commit}}" in c for c in calls)
+                    )
+            with self.assertRaises(ws.RefusedError) as cm:
+                sup.create("c3", "third/project")
+            self.assertEqual(cm.exception.status, 422)
+
+    def test_a_card_of_the_second_owner_finds_its_own_pull_request(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sup = ws.Supervisor(
+                {
+                    "state_dir": tmp,
+                    "work_root": tmp,
+                    "repo_owner": "example-org",
+                    "other_repo_owners": ["other-org"],
+                }
+            )
+            pr = {"number": 7, "headRefName": "card/a", "isCrossRepository": False}
+            rec = {"repo": "p", "repo_full": "other-org/p", "branch": "card/a", "path": tmp}
+            for login, found in (("Other-Org", True), ("example-org", False)):
+                sup._gh_json = lambda *a, who=login, **kw: [
+                    dict(pr, headRepositoryOwner={"login": who})
+                ]
+                with self.subTest(login=login):
+                    if found:
+                        self.assertEqual(sup._find_pr(rec, "a"), ("other-org/p", sup._gh_json()[0]))
+                    else:
+                        with self.assertRaises(ws.RefusedError):
+                            sup._find_pr(rec, "a")
+
     def test_create_repo_clone_fetch_and_credentials(self):
         for existing, override in ((False, False), (True, True)):
             with self.subTest(existing=existing), tempfile.TemporaryDirectory() as tmp:
@@ -221,7 +284,7 @@ class TestRepoScope(unittest.TestCase):
                         "number": 1,
                         "headRefName": branch,
                         "headRefOid": "a" * 40,
-                        "headRepositoryOwner": {"login": "example-org"},
+                        "headRepositoryOwner": {"login": args[args.index("--repo") + 1].split("/")[0]},
                         "isCrossRepository": False,
                     }
                 ]

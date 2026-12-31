@@ -76,7 +76,16 @@ argument_specs = ArgumentSpecs(
                 "worker_repo_owner": OptionSpec(
                     type="str",
                     required=True,
-                    description=["GitHub owner namespace allowed for cards."],
+                    description=["GitHub owner namespace allowed for cards; a bare repository name is in it."],
+                ),
+                "worker_other_repo_owners": OptionSpec(
+                    type="list",
+                    elements="str",
+                    default=[],
+                    description=[
+                        "Further GitHub owners whose repositories a card may name as OWNER/NAME.",
+                        "The broker needs an App for each (coder_token_broker_other_apps).",
+                    ],
                 ),
                 "worker_repos_exclude": OptionSpec(
                     type="list",
@@ -629,7 +638,20 @@ argument_specs = ArgumentSpecs(
                 "worker_repo_owner": OptionSpec(
                     type="str",
                     required=True,
-                    description=["GitHub owner namespace allowed for cards."],
+                    description=[
+                        "GitHub owner namespace allowed for cards; a bare repository name is in it.",
+                        "coder_token_broker_app_id is this owner's App.",
+                    ],
+                ),
+                "coder_token_broker_other_apps": OptionSpec(
+                    type="list",
+                    elements="dict",
+                    default=[],
+                    no_log=True,
+                    description=[
+                        "One entry per further owner, each with keys owner, app_id and private_key.",
+                        "A repository named OWNER/NAME gets its token from its own owner's App.",
+                    ],
                 ),
                 "worker_repos_exclude": OptionSpec(
                     type="list",

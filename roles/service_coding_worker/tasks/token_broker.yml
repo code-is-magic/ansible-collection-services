@@ -18,6 +18,10 @@
       - worker_repo_owner | length > 0
       - coder_token_broker_listen_port | int > 0
       - coder_token_broker_listen_port | int < 65536
+      # each further owner names its own App, once, and is not the first owner
+      - coder_token_broker_other_apps | selectattr('owner', 'match', '\A[A-Za-z0-9-]+\Z') | list | length == coder_token_broker_other_apps | length
+      - coder_token_broker_other_apps | selectattr('app_id') | selectattr('private_key') | list | length == coder_token_broker_other_apps | length
+      - ([worker_repo_owner] + coder_token_broker_other_apps | map(attribute='owner') | list) | map('lower') | unique | length == coder_token_broker_other_apps | length + 1
     fail_msg: Broker credentials, owner, listen address and port must be valid.
     quiet: true
   no_log: true
@@ -75,6 +79,19 @@
   loop:
     - {name: private-key.pem, content: "{{ coder_token_broker_private_key }}"}
     - {name: bearer, content: "{{ coder_token_broker_bearer_token }}"}
+  no_log: true
+  notify: Restart coder-token-broker
+
+- name: Write each further owner's App key
+  ansible.builtin.copy:
+    content: "{{ item.private_key }}"
+    dest: "/etc/coder-token-broker/private-key-{{ item.owner }}.pem"
+    owner: coder-token-broker
+    group: coder-token-broker
+    mode: "0600"
+  loop: "{{ coder_token_broker_other_apps }}"
+  loop_control:
+    label: "{{ item.owner }}"
   no_log: true
   notify: Restart coder-token-broker
 

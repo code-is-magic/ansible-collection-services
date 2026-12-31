@@ -64,9 +64,17 @@ argument_specs:
         required: true
       worker_repo_owner:
         description:
-          - GitHub owner namespace allowed for cards.
+          - GitHub owner namespace allowed for cards; a bare repository name is in it.
         type: str
         required: true
+      worker_other_repo_owners:
+        description:
+          - Further GitHub owners whose repositories a card may name as OWNER/NAME.
+          - The broker needs an App for each (coder_token_broker_other_apps).
+        type: list
+        required: false
+        default: []
+        elements: str
       worker_repos_exclude:
         description:
           - Repositories excluded from the namespace.
@@ -596,9 +604,19 @@ argument_specs:
         default: 7693
       worker_repo_owner:
         description:
-          - GitHub owner namespace allowed for cards.
+          - GitHub owner namespace allowed for cards; a bare repository name is in it.
+          - coder_token_broker_app_id is this owner's App.
         type: str
         required: true
+      coder_token_broker_other_apps:
+        description:
+          - One entry per further owner, each with keys owner, app_id and private_key.
+          - A repository named OWNER/NAME gets its token from its own owner's App.
+        type: list
+        required: false
+        default: []
+        elements: dict
+        no_log: true
       worker_repos_exclude:
         description:
           - Repositories excluded from the namespace.

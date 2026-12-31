@@ -9,6 +9,10 @@
 # are emitted as the comments in this file.
 # Entrypoint:      main
 
+# Further GitHub owners whose repositories a card may name as OWNER/NAME.
+# The broker needs an App for each (coder_token_broker_other_apps).
+worker_other_repo_owners__default: []
+
 # Optional repository base branch overrides.
 worker_repo_base_branches__default: {}
 
