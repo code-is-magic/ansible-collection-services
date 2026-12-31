@@ -3,6 +3,14 @@
 # config.yaml, every credential env file and the data directories. Imported by main.yml; also the
 # entrypoint the boot test renders through, so the test and a real converge share one set of tasks.
 
+# FIRST, before any file is written: this file is an entrypoint of its own (`tasks_from: config`),
+# and config.yaml must not be renderable without the gate that keeps a credential out of it (a
+# literal secret, a key in a URL) and refuses a list LiteLLM reads as "everything". Always
+# included: with nothing declared its per-server checks loop over no names, and a wrong shape (a
+# list, a string) is refused rather than rendered as nothing.
+- name: HARD GATE — MCP servers declared for config.yaml must be well formed, with no literal credential
+  ansible.builtin.include_tasks: _mcp_servers_gate.yml
+
 # deployment_config renders only the compose file (`files/`). Everything else is rendered by its
 # own task below, because deployment_config applies ONE owner, group and mode to every file it
 # writes, and these files need different ones: the compose file 0640 root:root, config.yaml 0640

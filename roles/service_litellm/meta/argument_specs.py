@@ -31,7 +31,9 @@ argument_specs = ArgumentSpecs(
                 "litellm_config_dir": OptionSpec(
                     type="str",
                     required=False,
-                    description=["Host directory holding the rendered compose project and config."],
+                    description=[
+                        "Host directory holding the rendered compose project and config."
+                    ],
                 ),
                 "litellm_network": OptionSpec(
                     type="str",
@@ -45,12 +47,16 @@ argument_specs = ArgumentSpecs(
                 "litellm_image": OptionSpec(
                     type="str",
                     required=False,
-                    description=["LiteLLM proxy image. Pinned -- never a floating tag."],
+                    description=[
+                        "LiteLLM proxy image. Pinned -- never a floating tag."
+                    ],
                 ),
                 "litellm_postgres_image": OptionSpec(
                     type="str",
                     required=False,
-                    description=["Postgres image for the stack's own database. Pinned."],
+                    description=[
+                        "Postgres image for the stack's own database. Pinned."
+                    ],
                 ),
                 "litellm_open_webui_image": OptionSpec(
                     type="str",
@@ -132,12 +138,16 @@ argument_specs = ArgumentSpecs(
                 "litellm_openai_api_key": OptionSpec(
                     type="str",
                     required=False,
-                    description=["OpenAI API key. Empty string omits the OpenAI entry."],
+                    description=[
+                        "OpenAI API key. Empty string omits the OpenAI entry."
+                    ],
                 ),
                 "litellm_gemini_api_key": OptionSpec(
                     type="str",
                     required=False,
-                    description=["Google Gemini API key. Empty string omits the Gemini entry."],
+                    description=[
+                        "Google Gemini API key. Empty string omits the Gemini entry."
+                    ],
                 ),
                 "litellm_openrouter_api_key": OptionSpec(
                     type="str",
@@ -205,6 +215,61 @@ argument_specs = ArgumentSpecs(
                     description=[
                         "DEPRECATED with litellm_mcp_context7_enabled (removed in 3.0.0). URL of",
                         "the Context7 MCP endpoint the shim renders.",
+                    ],
+                ),
+                "litellm_mcp_servers": OptionSpec(
+                    type="dict",
+                    required=False,
+                    description=[
+                        "MCP servers declared in config.yaml: a mapping of server name to a mapping",
+                        "of settings, rendered as the top-level mcp_servers block. Defaults to empty,",
+                        "which renders nothing. The gateway's database stays the usual home for a",
+                        "server; declare one here when it needs a setting LiteLLM reads from",
+                        "config.yaml only (allow_elicitation, or a pinned server_id), and never in",
+                        "both places.",
+                        "Keys: server_id, url, transport (http or sse), protocol_version, auth_type,",
+                        "oauth2_flow, client_id, client_secret, authentication_token,",
+                        "authorization_url, token_url, scopes, allowed_tools, static_headers,",
+                        "access_groups, allow_all_keys, allow_elicitation, timeout, description.",
+                        "The role refuses, before it renders anything, an unknown key, a wrong type",
+                        "(quote protocol_version: unquoted, YAML reads it as a date), auth_type",
+                        "oauth2 with no oauth2_flow, and a literal credential: client_secret,",
+                        "authentication_token and every static_headers value must be written as",
+                        "os.environ/NAME, with the value in litellm_mcp_server_env.",
+                        "A URL written out carries no user name, password, query string or",
+                        "fragment (give one that needs them as os.environ/NAME as well), and",
+                        "allowed_tools and scopes are never empty lists: LiteLLM reads an empty",
+                        "allowed_tools as every tool, not none.",
+                        "timeout is a number of seconds above zero and at most 86400 (one day).",
+                        "description is never an os.environ reference (it is shown by the server",
+                        "listing), and client_id may be one but must not name a variable a server",
+                        "uses as a credential or as a URL given by reference.",
+                        "A URL that carries a key in its path goes by",
+                        "reference too. Write an empty mapping, not null, to declare no server.",
+                    ],
+                ),
+                "litellm_mcp_server_env": OptionSpec(
+                    type="dict",
+                    required=False,
+                    no_log=True,
+                    description=[
+                        "Environment variables for the servers in litellm_mcp_servers: a mapping of",
+                        "variable NAME to value, written only to app.env (0600), so that a server's",
+                        "os.environ/NAME reference has a value to resolve to. Defaults to empty. A",
+                        "name the role itself writes into app.env is refused, and so is a value",
+                        "Docker Compose would change when it reads the file (a quote, a backslash, a",
+                        "dollar sign, a hash, or a space at either end).",
+                    ],
+                ),
+                "litellm_mcp_advertised_versions": OptionSpec(
+                    type="list",
+                    elements="str",
+                    required=False,
+                    description=[
+                        "The MCP revisions the gateway itself serves to clients, rendered as",
+                        "general_settings.mcp_advertised_versions. A non-empty list of quoted",
+                        'strings such as "2026-07-28". Unset by default: the key is then not',
+                        "rendered and LiteLLM keeps its own default.",
                     ],
                 ),
                 "litellm_typesafe_api_key": OptionSpec(
@@ -336,7 +401,9 @@ argument_specs = ArgumentSpecs(
                 "litellm_request_timeout": OptionSpec(
                     type="int",
                     required=False,
-                    description=["Per-request timeout in seconds passed to the router."],
+                    description=[
+                        "Per-request timeout in seconds passed to the router."
+                    ],
                 ),
                 "litellm_drop_params": OptionSpec(
                     type="bool",
@@ -384,7 +451,9 @@ argument_specs = ArgumentSpecs(
                 ),
                 # ---- Open WebUI ------------------------------------------------------------
                 "litellm_open_webui_container_name": OptionSpec(
-                    type="str", required=False, description=["Open WebUI container name."]
+                    type="str",
+                    required=False,
+                    description=["Open WebUI container name."],
                 ),
                 "litellm_open_webui_enable_signup": OptionSpec(
                     type="bool",
@@ -486,13 +555,19 @@ argument_specs = ArgumentSpecs(
                     type="str", required=False, description=["Postgres container name."]
                 ),
                 "litellm_postgres_user": OptionSpec(
-                    type="str", required=False, description=["Postgres role LiteLLM connects as."]
+                    type="str",
+                    required=False,
+                    description=["Postgres role LiteLLM connects as."],
                 ),
                 "litellm_postgres_db": OptionSpec(
-                    type="str", required=False, description=["Database name for LiteLLM's schema."]
+                    type="str",
+                    required=False,
+                    description=["Database name for LiteLLM's schema."],
                 ),
                 "litellm_timezone": OptionSpec(
-                    type="str", required=False, description=["TZ passed to every container."]
+                    type="str",
+                    required=False,
+                    description=["TZ passed to every container."],
                 ),
             },
         ),
@@ -512,7 +587,9 @@ argument_specs = ArgumentSpecs(
             author=DEFAULT_AUTHOR,
             options={
                 "litellm_open_webui_container_name": OptionSpec(
-                    type="str", required=False, description=["Open WebUI container name."]
+                    type="str",
+                    required=False,
+                    description=["Open WebUI container name."],
                 ),
                 "litellm_open_webui_connections": OptionSpec(
                     type="list",
@@ -526,7 +603,9 @@ argument_specs = ArgumentSpecs(
                         "name": OptionSpec(
                             type="str",
                             required=True,
-                            description=["Label for reports only; Open WebUI does not store it."],
+                            description=[
+                                "Label for reports only; Open WebUI does not store it."
+                            ],
                         ),
                         "url": OptionSpec(
                             type="str",
@@ -580,7 +659,9 @@ argument_specs = ArgumentSpecs(
             author=DEFAULT_AUTHOR,
             options={
                 "litellm_open_webui_container_name": OptionSpec(
-                    type="str", required=False, description=["Open WebUI container name."]
+                    type="str",
+                    required=False,
+                    description=["Open WebUI container name."],
                 ),
                 "litellm_open_webui_task_model_external": OptionSpec(
                     type="str",

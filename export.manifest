@@ -466,11 +466,15 @@ roles/service_litellm/meta/main.yml
 roles/service_litellm/molecule/default/check_mode_cases.yml
 roles/service_litellm/molecule/default/converge.yml
 roles/service_litellm/molecule/default/fake_gateway.py
+roles/service_litellm/molecule/default/mcp_gate_cases.yml
+roles/service_litellm/molecule/default/mcp_vars.yml
 roles/service_litellm/molecule/default/molecule.yml
 roles/service_litellm/molecule/default/nested_case.yml
+roles/service_litellm/molecule/default/probe_mcp_gate.yml
 roles/service_litellm/molecule/default/probe_readbacks.yml
 roles/service_litellm/molecule/default/verify.yml
 roles/service_litellm/tasks/_alias_options_gate.yml
+roles/service_litellm/tasks/_mcp_servers_gate.yml
 roles/service_litellm/tasks/_owui_api_client.yml
 roles/service_litellm/tasks/_owui_connections_merge.yml
 roles/service_litellm/tasks/_readbacks.yml

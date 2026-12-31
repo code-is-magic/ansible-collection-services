@@ -1,0 +1,8 @@
+---
+# Probe: the role's own MCP servers gate, on the variables a case passes in.
+- name: Probe the MCP servers gate
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Include the role's MCP servers gate
+      ansible.builtin.include_tasks: "{{ role_tasks }}/_mcp_servers_gate.yml"

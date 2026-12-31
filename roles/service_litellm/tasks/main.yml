@@ -128,6 +128,12 @@
       define the same server in both places.
   when: litellm_mcp_context7_enabled | default(false) | bool
 
+# The MCP servers gate (_mcp_servers_gate.yml: litellm_mcp_servers, litellm_mcp_server_env and
+# litellm_mcp_advertised_versions) is NOT here with the other preflight gates. It is the first
+# task of config.yml, imported below, so that rendering through the `config` entrypoint alone
+# (the boot test does) cannot skip it. Nothing between here and that import writes or stops
+# anything, so it still refuses before the role changes the host.
+
 - name: HARD GATE — enabling the Ollama upstream requires its api_base
   ansible.builtin.assert:
     that:

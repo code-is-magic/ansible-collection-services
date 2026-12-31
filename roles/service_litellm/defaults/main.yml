@@ -69,6 +69,21 @@ litellm_brave_search_tool_name: "brave-search"
 litellm_mcp_context7_enabled: false
 litellm_mcp_context7_url: "https://mcp.context7.com/mcp"
 
+# ---- MCP servers declared in config.yaml ------------------------------------------------
+# The database is still the default home for an MCP server (see the note above). Declare one here
+# when it needs a setting LiteLLM reads from config.yaml only: allow_elicitation (relaying an
+# upstream's request for user confirmation) or a server_id that stays the same across edits.
+# A mapping of server name to settings; empty renders nothing. The role refuses an unknown key, a
+# wrong type and a literal credential before it renders (tasks/_mcp_servers_gate.yml lists the
+# keys). Never declare a server both here and in the database.
+litellm_mcp_servers: {}
+# Environment variable NAME -> value, written to app.env (0600) only. A server above names one as
+# os.environ/NAME wherever it needs a credential, so the value never reaches config.yaml.
+litellm_mcp_server_env: {}
+# litellm_mcp_advertised_versions (the MCP revisions the gateway serves, as
+# general_settings.mcp_advertised_versions) is deliberately absent: unset, the key is not rendered
+# and LiteLLM keeps its own default.
+
 # TypeSafe AI (Jev) returns typed decisions (a probability, a choice, a score), not chat
 # completions. A non-empty key renders a `typesafe/*` deployment and lets an alias point at
 # typesafe/<model>; clients call POST /v1/systemone (System One format) or POST /v1/decisions

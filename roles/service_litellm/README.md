@@ -248,25 +248,150 @@ A key scoped for synthesis only (without `user_subscription_read`) answers
 `GET /v1/user/subscription` with **401 `missing_permissions`** while synthesis
 works — do not read that 401 as a dead key; assert on returned audio instead.
 
-### MCP servers live in the gateway's database, not here
+### MCP servers: the gateway's database, or `config.yaml` for what only it can set
 
-Since 2.6.0 the role renders **no** MCP servers. Register them in the gateway's
-database instead, through its admin API (`/v1/mcp/server`) or the
-`BerriAI/litellm` OpenTofu provider (`litellm_mcp_server`). A database server
-can carry its upstream credential write-only (never in `config.yaml`, never in
-OpenTofu state) and can be granted to virtual keys through an access group;
-neither is possible from the config file.
+The gateway's **database** is the usual home for an MCP server: register it
+through the admin API (`/v1/mcp/server`) or the `BerriAI/litellm` OpenTofu
+provider (`litellm_mcp_server`). A database server carries its upstream
+credential write-only (never in a file, never in OpenTofu state) and can be
+changed without a converge.
+
+Declare a server in **`config.yaml`** instead, with `litellm_mcp_servers`, when
+it needs a setting LiteLLM reads from that file only (checked in the v1.112.2
+source, `load_servers_from_config`):
+
+- **`allow_elicitation`**. There is no database column or admin API field for
+  it. Without it the gateway does not pass an upstream's request for user
+  confirmation (MCP elicitation) to the client, and the call fails.
+- **a `server_id` you choose**. Without one LiteLLM derives the id from the
+  name, URL, transport and auth type, so editing any of them mints a new id and
+  everything stored against the old one (a key's permission, a user's OAuth
+  token) stops matching. A pinned id is rendered exactly as given.
+
+**A server must not be in both places.** Declared here and registered in the
+database under another id, the gateway lists it twice; with the same
+`server_id` the database copy wins and this one is never reached. Move a
+server, do not copy it.
+
+```yaml
+litellm_mcp_servers:
+  example_workspace:
+    server_id: "example-workspace" # pinned: stays the same across edits
+    url: "https://mcp.example.com/mcp"
+    transport: http
+    protocol_version: "2026-07-28" # QUOTED: unquoted, YAML reads a date
+    auth_type: oauth2
+    oauth2_flow: authorization_code # required with oauth2
+    client_id: "example-client-id"
+    client_secret: os.environ/EXAMPLE_MCP_CLIENT_SECRET # a reference, never the value
+    authorization_url: "https://auth.example.com/authorize"
+    token_url: "https://auth.example.com/token"
+    scopes: ["openid", "documents.read"]
+    allow_elicitation: true
+    timeout: 30
+    description: "Example workspace documents"
+litellm_mcp_server_env:
+  EXAMPLE_MCP_CLIENT_SECRET: "{{ vault_example_mcp_client_secret }}"
+# Optional. Unset, the key is not rendered and LiteLLM keeps its own default.
+litellm_mcp_advertised_versions: ["2025-11-25", "2026-07-28"]
+```
+
+The keys are `server_id`, `url` (required), `transport` (`http` or `sse`),
+`protocol_version`, `auth_type`, `oauth2_flow`, `client_id`, `client_secret`,
+`authentication_token`, `authorization_url`, `token_url`, `scopes`,
+`allowed_tools`, `static_headers`, `access_groups`, `allow_all_keys`,
+`allow_elicitation`, `timeout` and `description`. Each is rendered under its
+own name with its type kept: a string is quoted, a boolean stays a boolean, a
+number a number. A server name is letters, digits and underscores (LiteLLM
+refuses a hyphen, which separates server from tool in a tool's name).
+
+**Relaying an upstream's confirmation prompt needs two settings, not one.**
+Google's Workspace servers ask for confirmation through MCP elicitation and
+answer JSON-RPC `-32021` (HTTP 400) to a gateway that cannot relay it. On a
+v1.112.2 gateway `allow_elicitation: true` alone still gave that 400; adding
+`protocol_version: "2026-07-28"` relayed the prompt, to clients speaking
+2025-11-25 and 2026-07-28 alike. Set both on the server.
+`litellm_mcp_advertised_versions` is a separate, optional setting: the
+revisions the gateway itself offers its clients
+(`general_settings.mcp_advertised_versions`).
+
+**A credential is never written to `config.yaml`**, which is group-readable by
+the gateway and printed by `--diff`. `client_secret`, `authentication_token`
+and every `static_headers` value must be written as `os.environ/NAME`, and the
+value goes in `litellm_mcp_server_env`, which the role writes only to `app.env`
+(`0600`, its task `no_log`). LiteLLM replaces a string that starts with
+`os.environ/` by that variable's value when it loads the file, at any depth of
+mapping, so a header's variable holds the **whole** header value
+(`Bearer ...` included). `client_id` is not a secret and may be written out;
+it may also be a reference, since a client id is often kept beside its secret.
+It is public by design (LiteLLM sends it to the browser in the authorization
+URL), so the one thing it must not name is a variable a server uses as a
+credential or as a URL given by reference (that variable may hold a URL with a
+key in it). A `description` is shown to whoever lists the servers, so it is
+never a reference. A URL written out (`url`, `authorization_url`,
+`token_url`) is scheme, host, port and path only: one with a user name, a
+password, a query string or a fragment is refused, because that is where a key
+travels. Give such a URL as `os.environ/NAME` too, with the URL itself in
+`litellm_mcp_server_env`. The role cannot tell a key carried in a URL's
+**path** from any other path, so a URL like that also goes by reference.
+
+A reference keeps a value out of `config.yaml`, not out of the gateway. LiteLLM
+(read in v1.112.2) masks `client_secret` and `authentication_token`, but not a
+URL or a `static_headers` value: an admin sees both in `/v1/mcp/server` (other
+callers do not), and the debug log prints them. An `authorization_url` is sent
+to the browser of whoever signs in, so never put a key in that one. Where the
+upstream accepts it, send the key as `authentication_token`.
+
+**An empty list is not "none".** LiteLLM applies `allowed_tools` only when the
+list has an entry, so `allowed_tools: []` would offer every tool the upstream
+has, and it reads an empty `scopes` as unset and requests whatever the upstream
+advertises. The role refuses both: leave the key out to mean that, or list what
+is allowed. An empty `access_groups` is the same as leaving it out, and is
+accepted.
+
+The role refuses all of the following **before it renders or stops anything**,
+each with a message naming the server and the key, and never a value:
+
+- a server name with any other character, or `context7` while
+  `litellm_mcp_context7_enabled` is on (one block cannot hold it twice)
+- an unknown key (a misspelt `allow_elicitaton` would be ignored by LiteLLM
+  without a word)
+- a wrong type: an unquoted `protocol_version`, a quoted boolean (LiteLLM reads
+  the string `"false"` as true), a `timeout` that is not a number of seconds
+  above zero and at most 86400 (one day; an infinite one would be written as a
+  string), a list setting that is not a list of strings
+- no `url`, a URL that is not `http://` or `https://` or that carries a user
+  name, password, query string or fragment, a `transport` other than `http` or
+  `sse`, an `auth_type` whose settings the role does not render
+- an empty `allowed_tools` or `scopes`, and an empty string (or one of spaces
+  only) in any list
+- `auth_type: oauth2` with no `oauth2_flow` (`client_credentials` or
+  `authorization_code`); LiteLLM refuses to load that
+- a `server_id` that is malformed, shared by two servers, or another server's
+  name
+- a reference in `description`, and a `client_id` that names a variable a
+  server uses as a credential or as a URL given by reference
+- `litellm_mcp_servers` or `litellm_mcp_server_env` given with no value
+  (null), as a list or as a string: write `{}` or leave it unset for none (a
+  null `litellm_mcp_advertised_versions` is the same as unset)
+- a literal where a reference is required, and a reference to a variable
+  `litellm_mcp_server_env` does not define (LiteLLM resolves an unset variable
+  to nothing and loads the server without its secret)
+- in `litellm_mcp_server_env`: a name the role itself writes into `app.env`,
+  and a value Docker Compose would change when it reads the file (a quote, a
+  backslash, `$`, `#`, a space at either end)
 
 `litellm_mcp_context7_enabled` is a **one-release shim**, removed in 3.0.0.
 When true the role still renders the hosted Context7 server (`transport: http`,
-`auth_type: none`) into `config.yaml`, prints a deprecation notice on every run,
-and reads `/v1/mcp/server` back as before. Move the server to the database,
-then drop the flag. Do not define a server in both places: the gateway would
-register it twice.
+`auth_type: none`) into `config.yaml` and prints a deprecation notice on every
+run. It shares the one `mcp_servers` block with `litellm_mcp_servers`. Move
+that server to the database, then drop the flag.
 
-Whichever way a server is registered, **an entry pointing at a dead URL
-registers fine and simply exposes no tools**, so registration is not proof a
-tool can be invoked; that needs an MCP session against the upstream.
+After a deploy the role reads `/v1/mcp/server` back and fails if a server
+`config.yaml` declares is not listed by name. Whichever way a server is
+registered, **an entry pointing at a dead URL registers fine and simply exposes
+no tools**, so registration is not proof a tool can be invoked; that needs an
+MCP session against the upstream.
 
 ### Client addresses behind a reverse proxy
 
@@ -482,6 +607,15 @@ asserts structurally (`from_yaml`-parsed, not just substring-matched) that:
 - `config.yaml` references credentials as `os.environ/NAME` only — no literal
   secret in a file that lands `0640` on the host
 - `app.env` exports exactly the configured providers
+- with `litellm_mcp_servers`, `litellm_mcp_server_env` and
+  `litellm_mcp_advertised_versions` left at their defaults, `config.yaml` and
+  `app.env` are **byte-identical** to what the role rendered before those
+  variables existed (their sha256 is pinned in `verify.yml`)
+- declared MCP servers render whole and typed (`protocol_version` a string,
+  booleans and numbers as such, `server_id` as given), in **one** `mcp_servers`
+  block with the Context7 shim's server, with every credential a reference in
+  `config.yaml` and a value only in `app.env`; a second render of the same
+  input changes nothing
 - `docker-compose.yml` (also `0640`) carries **no credential**: the Postgres
   password, Open WebUI's backend key (the master key) and secret key, and the
   Redis password are each in a `0600` env file the service names by `env_file`
@@ -499,7 +633,8 @@ role's boot test, `tests/boot/run.sh`, run in CI by
 `.github/workflows/role-boot.yml` on a hosted runner with Docker, renders the
 stack through the role's own `config` tasks (`tasks/config.yml`, which `main`
 imports; internal to the test: it has no argument spec and skips `main`'s
-preflight gates, so callers use `main`), brings the gateway and its Postgres up from the rendered
+preflight gates other than the MCP servers gate, which is its first task, so
+callers use `main`), brings the gateway and its Postgres up from the rendered
 compose file with the role's default image, and requires:
 
 - a second converge to report `changed=0`
@@ -509,6 +644,21 @@ compose file with the role's default image, and requires:
   image with another gid fails the test rather than a converge
 - the config directory and `config.yaml` to be root-owned, group-owned by
   `litellm_runtime_gid` and not world-readable
+- the MCP server its inventory declares in `config.yaml` to be registered under
+  its pinned `server_id`, and every `litellm_mcp_server_env` value to be in the
+  gateway's environment unchanged (a render cannot show that the image accepts
+  the block)
+
+The MCP servers gate is tested by running the role's own
+`tasks/_mcp_servers_gate.yml` in a nested `ansible-playbook` per case
+(`mcp_gate_cases.yml`): two inputs it accepts, then every refusal, each required
+to fail on its own message. The credential cases run at `-vvv` and require the
+refused value to be absent from the whole output. The gate is the first task
+of the role's `config` tasks, so neither `main` nor `tasks_from: config`
+renders `config.yaml` without it. The template has a second lock for a render
+that goes through neither, tested without the gate: a literal credential, a
+URL with a query string, and a URL with a user name and password each fail
+the render and write no file.
 
 The `open_webui_connections` merge is tested by running the role's own
 `tasks/_owui_connections_merge.yml` over stub lists in three cases: append,
@@ -518,7 +668,7 @@ The live converge is proven by the role's own read-backs: every container
 running (reported as `<name>=<status>`, with `ABSENT` for one that does not
 exist), a 200 from `/health/liveliness`, a **non-empty parsed** `/v1/models` (so
 a provider block that failed to load cannot present as "no models yet"), the
-search tool and MCP server registered by name when configured, and a 200 from
+search tool and every MCP server `config.yaml` declares registered by name, and a 200 from
 Open WebUI. The compose tasks deliberately carry **no `wait:`**: it would impose
 a second, stricter deadline in front of those retrying read-backs and fail the
 play while a cold-boot migration is still legitimately running.

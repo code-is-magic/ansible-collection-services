@@ -4,6 +4,10 @@
 # it either. Each case states whether the run must PASS or FAIL, and the text the output must
 # carry, so a case cannot pass by failing for an unrelated reason. Failures may be printed on
 # stderr (molecule sets that), so the text is looked for in both streams.
+#
+# Two optional keys: `args` (more ansible-playbook arguments, for example -vvv or another
+# variables file) and `absent` (text the output must NOT carry, for a case that proves a value
+# is never printed).
 - name: "Write the variables for case {{ case.name }}"
   ansible.builtin.copy:
     dest: "{{ case_dir }}/{{ case.name }}.json"
@@ -16,7 +20,7 @@
       {{ [ansible_playbook_python, '-m', 'ansible.cli.playbook', '-i', 'localhost,', '-c', 'local',
           '-e', 'ansible_python_interpreter=' ~ ansible_playbook_python,
           '-e', '@' ~ case_dir ~ '/' ~ case.name ~ '.json', case.probe]
-         + (['--check'] if case.check else []) }}
+         + (['--check'] if case.check else []) + (case.args | default([])) }}
   environment:
     ANSIBLE_NOCOLOR: "1"
     ANSIBLE_FORCE_COLOR: "0"
@@ -29,5 +33,6 @@
     that:
       - (_case_run.rc == 0) == (case.pass | bool)
       - case.expect in (_case_run.stdout ~ _case_run.stderr)
+      - (case.absent | default('')) == '' or case.absent not in (_case_run.stdout ~ _case_run.stderr)
     fail_msg: "Case {{ case.name }}: rc={{ _case_run.rc }}, output ends: {{ _case_run.stdout[-3000:] }} {{ _case_run.stderr[-2000:] }}"
     quiet: true

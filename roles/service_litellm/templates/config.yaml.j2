@@ -172,6 +172,56 @@ mcp_servers:
     auth_type: none
     description: "Up-to-date library documentation (resolve-library-id, query-docs)"
 {% endif %}
+{% if litellm_mcp_servers | default({}) | length > 0 %}
+{# The role's gate (tasks/_mcp_servers_gate.yml) has already refused an unknown key, a wrong type
+   and a literal credential, so this block only writes what it was given. Every value goes
+   through to_json (JSON is YAML): a string is quoted, so protocol_version "2026-07-28" stays a
+   string where a bare 2026-07-28 would be read back as a date, and a boolean or a number stays
+   one. Keys are written in one fixed order and servers by name, so the same input renders the
+   same bytes.
+
+   _mcp_ref is the second lock on a credential: it writes a value only when the value is an
+   os.environ/NAME reference, and otherwise names a variable that does not exist, which fails
+   the render with that name and without the value. The gate is the first task of the role's
+   `config` tasks, so the role never renders this file without it; the lock is for a render that
+   does not go through those tasks at all, which then still cannot write a literal client
+   secret. #}
+{% macro _mcp_ref(value) %}{% if value is string and value is match('^os[.]environ/[A-Za-z_][A-Za-z0-9_]*(?![^!]|!)') %}{{ value | to_json }}{% else %}{{ litellm_mcp_credential_must_be_an_os_environ_reference }}{% endif %}{% endmacro %}
+{# The same lock for a URL: written only when it is a bare http(s) URL (no user name, password,
+   query string or fragment, where an upstream's key would travel) or a reference. #}
+{% macro _mcp_url(value) %}{% if value is string and (value is match('^https?://[A-Za-z0-9._-]+(:[0-9]+)?(/[A-Za-z0-9._~%/:@!$&()*+,;=-]*)?(?![^!]|!)') or value is match('^os[.]environ/[A-Za-z_][A-Za-z0-9_]*(?![^!]|!)')) %}{{ value | to_json }}{% else %}{{ litellm_mcp_url_must_have_no_query_or_be_an_os_environ_reference }}{% endif %}{% endmacro %}
+{% if not (litellm_mcp_context7_enabled | default(false) | bool) %}
+# ---- MCP servers (litellm_mcp_servers) -------------------------------------------------
+# Declared here, not in the gateway's database, because LiteLLM reads some settings from this
+# file only (allow_elicitation, a pinned server_id). A server belongs in one place: one that is
+# also in the database is listed twice, or hidden by its database copy when both carry one id.
+#
+# A DICT KEYED BY SERVER NAME, not a list: `load_servers_from_config` iterates
+# `mcp_servers_config.items()` (v1.112.2). A credential is an os.environ/NAME reference, which
+# LiteLLM resolves when it loads this file; the value is in app.env (0600).
+mcp_servers:
+{% else %}
+  # ---- declared in litellm_mcp_servers (the same mcp_servers block as the shim above) ----
+  # A credential is an os.environ/NAME reference; the value is in app.env (0600).
+{% endif %}
+{% for _name, _server in litellm_mcp_servers | dictsort %}
+  {{ _name | to_json }}:
+{% for _key in ['server_id', 'url', 'transport', 'protocol_version', 'auth_type', 'oauth2_flow', 'client_id', 'client_secret', 'authentication_token', 'authorization_url', 'token_url', 'scopes', 'allowed_tools', 'static_headers', 'access_groups', 'allow_all_keys', 'allow_elicitation', 'timeout', 'description'] if _key in _server %}
+{% if _key in ['client_secret', 'authentication_token'] %}
+    {{ _key }}: {{ _mcp_ref(_server[_key]) }}
+{% elif _key in ['url', 'authorization_url', 'token_url'] %}
+    {{ _key }}: {{ _mcp_url(_server[_key]) }}
+{% elif _key == 'static_headers' and _server[_key] | length > 0 %}
+    static_headers:
+{% for _header, _value in _server[_key] | dictsort %}
+      {{ _header | to_json }}: {{ _mcp_ref(_value) }}
+{% endfor %}
+{% else %}
+    {{ _key }}: {{ _server[_key] | to_json(ensure_ascii=false) }}
+{% endif %}
+{% endfor %}
+{% endfor %}
+{% endif %}
 
 litellm_settings:
   # Exposes /metrics for Prometheus.
@@ -204,6 +254,11 @@ general_settings:
   # Client address from X-Forwarded-For (true) or the TCP peer (false). Only safe on when every
   # caller arrives through a proxy that sets the header.
   use_x_forwarded_for: {{ litellm_use_x_forwarded_for | default(false) | bool | lower }}
+{% if litellm_mcp_advertised_versions is defined and litellm_mcp_advertised_versions is not none %}
+  # The MCP revisions the gateway itself serves to clients. Unset, LiteLLM serves its completed
+  # legacy revisions only. Quoted strings: a bare 2026-07-28 is a YAML date.
+  mcp_advertised_versions: {{ litellm_mcp_advertised_versions | to_json }}
+{% endif %}
 
 router_settings:
   num_retries: {{ litellm_num_retries | int }}

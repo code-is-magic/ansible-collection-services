@@ -78,3 +78,49 @@
       loop: "{{ _st.results }}"
       loop_control:
         label: "{{ item.item }}"
+
+    # The MCP server the inventory declares in config.yaml. A render cannot show that the image
+    # accepts the block: a setting it does not know, or a protocol revision it rejects, only
+    # appears when the gateway loads the file.
+    - name: Read back the MCP servers the gateway registered
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ _d.litellm_host_port }}/v1/mcp/server"
+        headers:
+          Authorization: "Bearer {{ litellm_master_key }}"
+        status_code: 200
+        return_content: true
+      register: _mcp
+      no_log: true
+
+    - name: HARD GATE — the declared MCP server is registered under its pinned server_id
+      vars:
+        _mine: "{{ (_mcp.content | from_json) | selectattr('server_name', 'equalto', 'boot_example') | list }}"
+      ansible.builtin.assert:
+        that:
+          - _mine | length == 1
+          - _mine[0].server_id == litellm_mcp_servers.boot_example.server_id
+        fail_msg: >-
+          The gateway registered {{ (_mcp.content | from_json) | map(attribute='server_name') | list }}
+          with ids {{ (_mcp.content | from_json) | map(attribute='server_id') | list }}; expected
+          boot_example under {{ litellm_mcp_servers.boot_example.server_id }}.
+
+    # A reference in config.yaml resolves only if the variable reached the gateway's environment
+    # with the value it was given, spaces included (Docker Compose parses app.env by its own rules).
+    - name: Read the MCP variables from the gateway's environment
+      ansible.builtin.command:
+        argv: [docker, exec, "{{ _d.litellm_container_name }}", printenv, "{{ item }}"]
+      loop: "{{ litellm_mcp_server_env.keys() | list }}"
+      register: _mcp_env
+      changed_when: false
+      no_log: true
+
+    - name: HARD GATE — every litellm_mcp_server_env value reached the gateway unchanged
+      ansible.builtin.assert:
+        that:
+          - _mcp_env.results | length == litellm_mcp_server_env | length
+          - >-
+            dict(_mcp_env.results | map(attribute='item') | zip(_mcp_env.results | map(attribute='stdout')))
+            == litellm_mcp_server_env
+        fail_msg: >-
+          A variable in litellm_mcp_server_env is missing from the gateway's environment or holds
+          another value there: {{ litellm_mcp_server_env.keys() | list }}.
