@@ -9,6 +9,12 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] — 2027-01-01
+
+### Removed
+
+- **Breaking:** the role `service_litellm`, deprecated in 2.18.0. Use [`richard_lynch.litellm.litellm`](https://github.com/code-is-magic/ansible-collection-litellm) (`richard_lynch.litellm` 1.3.0 or later): add that collection to `requirements.yml` and change the role's name. The settings (`litellm_*`) and the entry points (`open_webui_connections`, `open_webui_task_model`) keep their names. A caller that can't move yet stays on 2.18.0. No other role changed. See https://github.com/code-is-magic/ansible-collection-services/issues/69.
+
 ## [2.18.0] — 2026-12-31
 
 ### Deprecated
