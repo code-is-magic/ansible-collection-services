@@ -1,0 +1,28 @@
+# Copyright: (c) 2027, Richard Lynch
+# GNU General Public License v3.0+ (see https://www.gnu.org/licenses/gpl-3.0.txt)
+---
+DOCUMENTATION:
+  name: mcp_proof_ready
+  short_description: What an app's readiness answer lacks
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Compares parts of a JSON readiness answer with the values they must have.
+    - The role P(richard_lynch.services.prove_mcp_app#role) uses it.
+  options:
+    _input:
+      description: What M(ansible.builtin.uri) registered for the request.
+      type: dict
+      required: true
+    wanted:
+      description: For each part, as a dotted path into the answer, the value it must have.
+      type: dict
+      required: true
+EXAMPLES: |
+  - name: The app is ready
+    ansible.builtin.assert:
+      that: readiness | richard_lynch.services.mcp_proof_ready({'status': 'ok'}) | length == 0
+RETURN:
+  _value:
+    description: What is wrong, one sentence each. Empty when nothing is.
+    type: list
+    elements: str

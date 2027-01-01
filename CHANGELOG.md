@@ -9,12 +9,18 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
-## [3.1.0] — 2027-01-01
+## [3.2.0] — 2027-01-01
 
 ### Added
 
 - `service_hosting`: the entry point `firewall` applies the guest's firewall (`hosting-firewall.sh` and its unit) and nothing else, so a new egress grant needs no converge of the platform. It takes `hosting_tiers`, `hosting_ingress_sources`, `hosting_egress_allow` and, if the caller sets it, `hosting_blocked_egress_cidrs`. First it prints the difference between the rules in the kernel and the rendered ones, in check mode too. After an apply it reads the kernel back and fails on any difference. It also applies the firewall again when the kernel's rules are not the script's although the file is unchanged. The rendered files are the same bytes as before, and `main` does what it did. See https://github.com/code-is-magic/ansible-collection-services/issues/73.
 - `hosting_firewall_diff` filter: what a rendered `hosting-firewall.sh` would change in the rules `iptables -S` prints.
+
+## [3.1.0] — 2027-01-01
+
+### Added
+
+- `prove_mcp_app`, a role that proves after a deploy that an MCP app of `service_hosting` works: its images, its readiness, the tools each path lists, that a call without a valid token is refused, and optionally Cloudflare Access and one call through an MCP gateway. No other role changed. See https://github.com/code-is-magic/ansible-collection-services/issues/72.
 
 ## [3.0.0] — 2027-01-01
 

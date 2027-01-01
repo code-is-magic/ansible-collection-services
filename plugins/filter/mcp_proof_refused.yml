@@ -1,0 +1,24 @@
+# Copyright: (c) 2027, Richard Lynch
+# GNU General Public License v3.0+ (see https://www.gnu.org/licenses/gpl-3.0.txt)
+---
+DOCUMENTATION:
+  name: mcp_proof_refused
+  short_description: Whether a call without a valid token was let through
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Any status but 401 is a problem.
+    - The role P(richard_lynch.services.prove_mcp_app#role) uses it.
+  options:
+    _input:
+      description: What M(ansible.builtin.uri) registered for the request.
+      type: dict
+      required: true
+EXAMPLES: |
+  - name: The call is refused
+    ansible.builtin.assert:
+      that: called | richard_lynch.services.mcp_proof_refused | length == 0
+RETURN:
+  _value:
+    description: What is wrong, one sentence each. Empty when nothing is.
+    type: list
+    elements: str

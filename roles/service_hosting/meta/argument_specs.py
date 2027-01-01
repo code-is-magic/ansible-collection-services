@@ -219,7 +219,7 @@ argument_specs = ArgumentSpecs(
                 "check mode too. After an apply it reads the kernel back and fails on any difference.",
                 "Needs a guest that main has converged once: iptables, Docker and its DOCKER-USER chain.",
             ],
-            version_added="3.1",
+            version_added="3.2",
             author=DEFAULT_AUTHOR,
             options={
                 "hosting_tiers": _TIERS,

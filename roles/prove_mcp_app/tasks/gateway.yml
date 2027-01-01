@@ -1,0 +1,27 @@
+---
+- name: Call the tool through the gateway
+  ansible.builtin.uri:
+    url: "{{ prove_mcp_app_gateway_url }}"
+    method: POST
+    headers: "{{ {'Accept': _pma_accept} | combine(prove_mcp_app_gateway_headers) }}"
+    body_format: json
+    body:
+      jsonrpc: "2.0"
+      id: 1
+      method: tools/call
+      params: { name: "{{ prove_mcp_app_gateway_tool }}", arguments: "{{ prove_mcp_app_gateway_arguments }}" }
+    return_content: true
+  register: _pma_called
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  failed_when: false
+  no_log: true
+
+- name: The gateway's call works
+  ansible.builtin.assert:
+    that: problems | length == 0
+    fail_msg: "{{ problems | join('; ') }}"
+    quiet: true
+  vars:
+    problems: "{{ _pma_called | richard_lynch.services.mcp_proof_called }}"

@@ -1,0 +1,80 @@
+---
+# On the hosting guest, through its proxy.
+- name: Every container runs the image its definition pins
+  ansible.builtin.command:
+    argv: [docker, inspect, --format, "{{ '{{.State.Status}} {{.Config.Image}}' }}", "{{ container }}"]
+  loop: "{{ prove_mcp_app_definition.compose.services | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  vars:
+    container: hosting-{{ prove_mcp_app_definition.tier }}-{{ prove_mcp_app_definition.name }}-{{ item.key }}-1
+  register: _pma_container
+  check_mode: false
+  changed_when: false
+  failed_when: _pma_container.stdout != 'running ' ~ item.value.image
+
+- name: The app says that it is ready
+  ansible.builtin.uri:
+    url: "{{ _pma_base }}{{ prove_mcp_app_ready_path }}"
+    headers:
+      Host: "{{ _pma_host }}"
+    status_code: [200, 503]
+  register: _pma_ready
+  until: _pma_ready is succeeded and _pma_ready | richard_lynch.services.mcp_proof_ready(prove_mcp_app_ready) | length == 0
+  retries: "{{ prove_mcp_app_ready_retries | int }}"
+  delay: "{{ prove_mcp_app_retry_delay_s | int }}"
+  check_mode: false
+
+- name: Ask each MCP path for its tools
+  ansible.builtin.uri:
+    url: "{{ _pma_base }}{{ item.path }}"
+    method: POST
+    headers: >-
+      {{ {'Host': _pma_host, 'Accept': _pma_accept}
+         | combine({'Authorization': 'Bearer ' ~ item.token} if item.token | default('') else {}) }}
+    body_format: json
+    body: { jsonrpc: "2.0", id: 1, method: tools/list, params: {} }
+    return_content: true
+  loop: "{{ prove_mcp_app_paths }}"
+  register: _pma_lists
+  check_mode: false
+  failed_when: false
+  no_log: true
+
+- name: Each path lists the tools it must, and none that it must not
+  ansible.builtin.assert:
+    that: problems | length == 0
+    fail_msg: "{{ problems | join('; ') }}"
+    quiet: true
+  loop: "{{ range(prove_mcp_app_paths | length) | list }}"
+  loop_control:
+    label: "{{ prove_mcp_app_paths[item].path }}"
+  vars:
+    problems: >-
+      {{ _pma_lists.results[item] | richard_lynch.services.mcp_proof_tools(
+           prove_mcp_app_paths[item].must, prove_mcp_app_paths[item].must_not | default([])) }}
+
+# The tool is a real one, so only the token can be the reason for a refusal.
+- name: Call a tool of each path with no token, and with one that nobody issued
+  ansible.builtin.uri:
+    url: "{{ _pma_base }}{{ item[0].path }}"
+    method: POST
+    headers: "{{ {'Host': _pma_host, 'Accept': _pma_accept} | combine(item[1]) }}"
+    body_format: json
+    body: { jsonrpc: "2.0", id: 1, method: tools/call, params: { name: "{{ item[0].must[0] }}", arguments: {} } }
+  loop: "{{ prove_mcp_app_paths | product([{}, {'Authorization': 'Bearer a-token-that-nobody-issued'}]) }}"
+  register: _pma_calls
+  check_mode: false
+  failed_when: false
+  no_log: true
+
+- name: A tool call without a valid token is refused on every path
+  ansible.builtin.assert:
+    that: problems | length == 0
+    fail_msg: "{{ problems | join('; ') }}"
+    quiet: true
+  loop: "{{ range(_pma_calls.results | length) | list }}"
+  loop_control:
+    label: "{{ prove_mcp_app_paths[item // 2].path }}, {{ ['no token', 'a made-up token'][item % 2] }}"
+  vars:
+    problems: "{{ _pma_calls.results[item] | richard_lynch.services.mcp_proof_refused }}"

@@ -1,0 +1,33 @@
+---
+# GENERATED from roles/prove_mcp_app/meta/argument_specs.py — DO NOT EDIT.
+# Regenerate with: venv/bin/python tools/argspec/cli.py x generate prove_mcp_app
+#
+# These are the constraints Ansible's role-argspec validator CANNOT enforce. It handles
+# type/required/choices/no_log, but has no numeric-range, length or pattern checking, so
+# without this file those declarations would be decorative.
+#
+# Include from the role's entrypoints:  - ansible.builtin.include_tasks: _argspec_guards.yml
+
+- name: "GUARD (generated) — prove_mcp_app_paths must be at least 1 long"
+  ansible.builtin.assert:
+    that:
+      - "prove_mcp_app_paths | default('') | length >= 1"
+    fail_msg: "prove_mcp_app_paths violates a constraint declared in meta/argument_specs.py: must be at least 1 long. Got: (value suppressed — no_log)"
+    quiet: true
+  when: prove_mcp_app_paths is defined
+
+- name: "GUARD (generated) — prove_mcp_app_ready_retries must be >= 1"
+  ansible.builtin.assert:
+    that:
+      - "prove_mcp_app_ready_retries | int >= 1"
+    fail_msg: "prove_mcp_app_ready_retries violates a constraint declared in meta/argument_specs.py: must be >= 1. Got: {{ prove_mcp_app_ready_retries | default('(unset)') }}"
+    quiet: true
+  when: prove_mcp_app_ready_retries is defined
+
+- name: "GUARD (generated) — prove_mcp_app_retry_delay_s must be >= 0"
+  ansible.builtin.assert:
+    that:
+      - "prove_mcp_app_retry_delay_s | int >= 0"
+    fail_msg: "prove_mcp_app_retry_delay_s violates a constraint declared in meta/argument_specs.py: must be >= 0. Got: {{ prove_mcp_app_retry_delay_s | default('(unset)') }}"
+    quiet: true
+  when: prove_mcp_app_retry_delay_s is defined

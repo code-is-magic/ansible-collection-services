@@ -1,0 +1,45 @@
+---
+# Ordinary role defaults, and not the generated `__default` names with a resolver: that one keeps what it
+# resolved as facts, so a second call in a play would forget what the play itself sets, such as
+# prove_mcp_app_access. The same values are in meta/argument_specs.py.
+
+# Path that answers in JSON whether the app works.
+prove_mcp_app_ready_path: /readyz
+
+# What that answer must say. A key is a dotted path into the answer, for example
+# accounts.example.reader.status, and its value is the value that must be there.
+prove_mcp_app_ready:
+  status: ok
+
+# How many more times to ask until the app is ready.
+prove_mcp_app_ready_retries: 7
+
+# Seconds between two tries, of this and of the checks from outside.
+prove_mcp_app_retry_delay_s: 10
+
+# Also check from the controller that Cloudflare Access keeps a stranger out of
+# health_path and lets the service token in.
+prove_mcp_app_access: false
+
+# Client id of the tier's Cloudflare Access service token.
+prove_mcp_app_access_client_id: ''
+
+# Client secret of that service token.
+prove_mcp_app_access_client_secret: ''
+
+# DNS-over-HTTPS resolver that is asked for the app's public address, because a
+# network's own DNS may lead past Cloudflare.
+prove_mcp_app_resolver: https://1.1.1.1
+
+# MCP URL of this app on a gateway. With it, one tool is called through the gateway
+# from the controller. Empty leaves this out.
+prove_mcp_app_gateway_url: ''
+
+# Headers that carry the caller's key to the gateway.
+prove_mcp_app_gateway_headers: {}
+
+# Tool to call, by the gateway's name for it. Name one that only reads.
+prove_mcp_app_gateway_tool: ''
+
+# Arguments of that call.
+prove_mcp_app_gateway_arguments: {}
