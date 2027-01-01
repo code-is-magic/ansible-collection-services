@@ -53,6 +53,20 @@ _EGRESS_ALLOW = OptionSpec(
     ],
 )
 
+# Shared by main and firewall, which render the same script.
+_INGRESS_SOURCES = OptionSpec(
+    type="list",
+    elements="str",
+    required=True,
+    description=[
+        "Addresses allowed to open NEW connections to a published tier port: the",
+        "host that runs cloudflared. Everything else is dropped, because Docker's",
+        "published ports otherwise bypass every other rule and would let any LAN",
+        "host reach an app with no Cloudflare Access in the path.",
+        "Installation configuration: set by the caller (inventory).",
+    ],
+)
+
 argument_specs = ArgumentSpecs(
     argument_specs={
         "main": ArgumentSpec(
@@ -102,18 +116,7 @@ argument_specs = ArgumentSpecs(
                     default="256m",
                     description=["Memory limit for each tier's Traefik container."],
                 ),
-                "hosting_ingress_sources": OptionSpec(
-                    type="list",
-                    elements="str",
-                    required=True,
-                    description=[
-                        "Addresses allowed to open NEW connections to a published tier port: the",
-                        "host that runs cloudflared. Everything else is dropped, because Docker's",
-                        "published ports otherwise bypass every other rule and would let any LAN",
-                        "host reach an app with no Cloudflare Access in the path.",
-                        "Installation configuration: set by the caller (inventory).",
-                    ],
-                ),
+                "hosting_ingress_sources": _INGRESS_SOURCES,
                 "hosting_blocked_egress_cidrs": OptionSpec(
                     type="list",
                     elements="str",
@@ -204,6 +207,31 @@ argument_specs = ArgumentSpecs(
                             ],
                         ),
                     },
+                ),
+            },
+        ),
+        "firewall": ArgumentSpec(
+            short_description="Apply the guest's firewall alone, and prove the kernel has it",
+            description=[
+                "Renders the same script and unit as main, and touches nothing else: no package, no",
+                "directory, no container, no network, no registry login, no app.",
+                "Prints the exact difference between the live rules and the rendered ones first, in",
+                "check mode too. After an apply it reads the kernel back and fails on any difference.",
+                "Needs a guest that main has converged once: iptables, Docker and its DOCKER-USER chain.",
+            ],
+            version_added="3.2",
+            author=DEFAULT_AUTHOR,
+            options={
+                "hosting_tiers": _TIERS,
+                "hosting_ingress_sources": _INGRESS_SOURCES,
+                "hosting_egress_allow": _EGRESS_ALLOW,
+                "hosting_blocked_egress_cidrs": OptionSpec(
+                    type="list",
+                    elements="str",
+                    description=[
+                        "Destination ranges a container may not open connections to. Left out, they",
+                        "are the ones main defaults to.",
+                    ],
                 ),
             },
         ),

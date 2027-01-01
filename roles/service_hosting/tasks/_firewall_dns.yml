@@ -1,0 +1,40 @@
+---
+# The nameservers the firewall lets containers reach, read from the guest into _hosting_dns_servers:
+# hosting-firewall.sh.j2 cannot be rendered without them. Shared by main and firewall.
+
+- name: Find the resolver file Docker copies into containers
+  ansible.builtin.stat:
+    path: /run/systemd/resolve/resolv.conf
+  register: _hosting_resolved_stat
+
+- name: Read the guest's upstream nameservers
+  # A read (or a refused probe): it runs under --check too, or the gate after it reads nothing (#388).
+  check_mode: false
+  # Containers query these directly from their own network namespace, so the egress block has to
+  # let exactly these through on port 53 or every container loses DNS.
+  ansible.builtin.command:
+    argv:
+      - grep
+      - -h
+      - "^nameserver "
+      - "{{ '/run/systemd/resolve/resolv.conf' if _hosting_resolved_stat.stat.exists else '/etc/resolv.conf' }}"
+  register: _hosting_ns_raw
+  changed_when: false
+  failed_when: false
+
+- name: Keep the IPv4 nameservers
+  ansible.builtin.set_fact:
+    _hosting_dns_servers: >-
+      {{ _hosting_ns_raw.stdout_lines | default([]) | map('regex_replace', '^nameserver +', '') | map('trim')
+         | select('match', '^[0-9]{1,3}([.][0-9]{1,3}){3}$') | reject('match', '^127[.]') | unique | list }}
+
+- name: HARD GATE — at least one routable nameserver was found
+  # An empty list would render a firewall that drops DNS for every container, and the symptom
+  # (an app that cannot resolve anything) would be blamed on the app.
+  ansible.builtin.assert:
+    that:
+      - _hosting_dns_servers | length > 0
+    fail_msg: >-
+      No non-loopback IPv4 nameserver in the guest's resolver file
+      ({{ _hosting_ns_raw.stdout_lines | default([]) }}); the container egress block would cut DNS.
+    quiet: true

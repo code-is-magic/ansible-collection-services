@@ -32,10 +32,12 @@ The main filters:
 
 from __future__ import annotations
 
+import difflib
 import hashlib
 import ipaddress
 import posixpath
 import re
+import shlex
 
 try:  # pragma: no cover - exercised under ansible, not under bare python
     from ansible.errors import AnsibleFilterError
@@ -782,6 +784,106 @@ def hosting_egress_rules(grants, tiers):
     return out
 
 
+FW_CHAINS = ("HOSTING-FW", "HOSTING-IN")
+# What hosting-firewall.sh runs besides `-A`, and what may stand between its rules. Any other line is
+# refused, so a change to the template cannot add a rule that the comparison does not see.
+_FW_PLAIN = re.compile(
+    r"\A(?:#.*|set -eu|IPT=iptables|\$IPT -N (?:%(c)s) 2>/dev/null \|\| true|\$IPT -F (?:%(c)s))?\Z"
+    % {"c": "|".join(FW_CHAINS)}
+)
+_FW_HOOK = re.compile(
+    r"\A\$IPT -C (?P<rule>\S+ -j (?:%(c)s)) 2>/dev/null \|\| \$IPT -I (?P<chain>\S+) 1 -j (?P<to>\S+)\Z"
+    % {"c": "|".join(FW_CHAINS)}
+)
+
+
+def _firewall_rule(tokens):
+    """One `-A` rule in the form `iptables -S` prints, so that only a real difference is one.
+
+    iptables prints source, destination, interface and protocol first, an address as a network, the
+    protocol's own match as `-m tcp`, and RELATED before ESTABLISHED. An option not known here keeps
+    its place among the matches, so it can make two rules differ and never make them equal.
+    """
+    chain, rest = tokens[1], tokens[2:]
+    head, matches, target = {}, [], []
+    i = 0
+    while i < len(rest):
+        opt, value = rest[i], rest[i + 1] if i + 1 < len(rest) else None
+        if value is None or opt == "!" or opt in head:
+            matches.extend(rest[i:])
+            break
+        i += 2
+        if opt in ("-s", "-d"):
+            head[opt] = str(ipaddress.ip_network(value, strict=False))
+        elif opt == "-i":
+            head[opt] = value
+        elif opt == "-p":
+            head[opt] = value.lower()
+        elif opt == "-j":
+            target = [opt, value]
+        elif opt == "-m" and value == head.get("-p"):
+            continue
+        elif opt == "--ctstate":
+            matches += [opt, ",".join(sorted(value.split(",")))]
+        elif opt == "--dport":
+            ends = [str(int(n)) for n in value.split(":")]
+            matches += [opt, ":".join(ends[:1] if len(set(ends)) == 1 else ends)]
+        else:
+            matches += [opt, value]
+    first = [word for opt in ("-s", "-d", "-i", "-p") if opt in head for word in (opt, head[opt])]
+    return " ".join(["-A", chain, *first, *matches, *target])
+
+
+def hosting_firewall_script_rules(script):
+    """The rules hosting-firewall.sh leaves in the kernel, in order, then its hooks."""
+    rules, hooks, loop, body = [], [], None, []
+    for number, raw in enumerate(str(script).splitlines(), 1):
+        line = raw.strip()
+        hook = _FW_HOOK.match(line)
+        if loop is None and line.startswith("for b in ") and line.endswith("; do"):
+            loop, body = shlex.split(line[len("for b in ") : -len("; do")]), []
+        elif loop is not None and line == "done":
+            rules += [[value if t == "$b" else t for t in rule] for value in loop for rule in body]
+            loop = None
+        elif line.startswith("$IPT -A "):
+            (rules if loop is None else body).append(shlex.split(line)[1:])
+        elif loop is None and hook and hook["rule"] == "%s -j %s" % (hook["chain"], hook["to"]):
+            hooks.append("-A " + hook["rule"])
+        elif loop is not None or not _FW_PLAIN.match(line):
+            raise ValueError("line %d of the firewall script is not understood: %s" % (number, line))
+    if loop is not None:
+        raise ValueError("the firewall script ends inside a loop")
+    if not rules:
+        raise ValueError("the firewall script has no rules")
+    return _in_chain_order([_firewall_rule(rule) for rule in rules], hooks)
+
+
+def _in_chain_order(rules, hooks):
+    """The order between two chains means nothing, the order inside one everything."""
+    return [r for c in FW_CHAINS for r in rules if r.split()[1] == c] + sorted(hooks)
+
+
+def hosting_firewall_live_rules(saved):
+    """The same rules, as `iptables -S` has them: the role's own chains, and what jumps to them."""
+    rules, hooks = [], []
+    for line in str(saved).splitlines():
+        if not line.startswith("-A "):
+            continue
+        tokens = shlex.split(line)
+        if tokens[1] in FW_CHAINS:
+            rules.append(_firewall_rule(tokens))
+        elif any(chain in tokens for chain in FW_CHAINS):
+            hooks.append(line.strip())
+    return _in_chain_order(rules, hooks)
+
+
+def hosting_firewall_diff(saved, script):
+    """What applying `script` changes in the kernel's rules `saved`: nothing, or a diff's lines."""
+    live, wanted = hosting_firewall_live_rules(saved), hosting_firewall_script_rules(script)
+    lines = difflib.unified_diff(live, wanted, "live", "rendered", lineterm="", n=0)
+    return list(lines)
+
+
 def hosting_compose(app, tier_name, tiers, defaults):
     """Build the compose project that is written to disk. Raises ValueError on a refused app."""
     allowlist = (defaults or {}).get("image_allowlist", [])
@@ -985,6 +1087,7 @@ class FilterModule(object):
             "hosting_registry_problems": hosting_registry_problems,
             "hosting_egress_rules": _ansible_egress_rules,
             "hosting_egress_cidr": hosting_egress_cidr,
+            "hosting_firewall_diff": _ansible_firewall_diff,
         }
 
 
@@ -998,5 +1101,12 @@ def _ansible_compose(app, tier_name, tiers, defaults):
 def _ansible_egress_rules(grants, tiers):
     try:
         return hosting_egress_rules(grants, tiers)
+    except ValueError as exc:
+        raise AnsibleFilterError(str(exc))
+
+
+def _ansible_firewall_diff(saved, script):
+    try:
+        return hosting_firewall_diff(saved, script)
     except ValueError as exc:
         raise AnsibleFilterError(str(exc))

@@ -91,65 +91,11 @@
     state: present
     update_cache: false
 
-- name: Find the resolver file Docker copies into containers
-  ansible.builtin.stat:
-    path: /run/systemd/resolve/resolv.conf
-  register: _hosting_resolved_stat
+- name: Read the nameservers the firewall lets containers reach
+  ansible.builtin.include_tasks: _firewall_dns.yml
 
-- name: Read the guest's upstream nameservers
-  # A read (or a refused probe): it runs under --check too, or the gate after it reads nothing (#388).
-  check_mode: false
-  # Containers query these directly from their own network namespace, so the egress block has to
-  # let exactly these through on port 53 or every container loses DNS.
-  ansible.builtin.command:
-    argv:
-      - grep
-      - -h
-      - "^nameserver "
-      - "{{ '/run/systemd/resolve/resolv.conf' if _hosting_resolved_stat.stat.exists else '/etc/resolv.conf' }}"
-  register: _hosting_ns_raw
-  changed_when: false
-  failed_when: false
-
-- name: Keep the IPv4 nameservers
-  ansible.builtin.set_fact:
-    _hosting_dns_servers: >-
-      {{ _hosting_ns_raw.stdout_lines | default([]) | map('regex_replace', '^nameserver +', '') | map('trim')
-         | select('match', '^[0-9]{1,3}([.][0-9]{1,3}){3}$') | reject('match', '^127[.]') | unique | list }}
-
-- name: HARD GATE — at least one routable nameserver was found
-  # An empty list would render a firewall that drops DNS for every container, and the symptom
-  # (an app that cannot resolve anything) would be blamed on the app.
-  ansible.builtin.assert:
-    that:
-      - _hosting_dns_servers | length > 0
-    fail_msg: >-
-      No non-loopback IPv4 nameserver in the guest's resolver file
-      ({{ _hosting_ns_raw.stdout_lines | default([]) }}); the container egress block would cut DNS.
-    quiet: true
-
-- name: Install the firewall script
-  ansible.builtin.template:
-    src: hosting-firewall.sh.j2
-    dest: /usr/local/sbin/hosting-firewall.sh
-    mode: "0755"
-  register: _hosting_fw_script
-
-- name: Install the firewall unit
-  ansible.builtin.template:
-    src: hosting-firewall.service.j2
-    dest: /etc/systemd/system/hosting-firewall.service
-    mode: "0644"
-  register: _hosting_fw_unit
-
-- name: Enable the firewall at boot and (re)apply it now
-  # Applied BEFORE the platform is converged, so a tier port is never published unfiltered.
-  # restarted (not started) so a changed script takes effect; the script is re-runnable.
-  ansible.builtin.systemd:
-    name: hosting-firewall
-    enabled: true
-    state: "{{ 'restarted' if (_hosting_fw_script is changed or _hosting_fw_unit is changed) else 'started' }}"
-    daemon_reload: "{{ _hosting_fw_unit is changed }}"
+- name: Install and apply the firewall
+  ansible.builtin.include_tasks: _firewall_install.yml
 
 - name: Render each tier's Traefik static configuration
   # A DIRECTORY bind mount (config/ -> /etc/traefik), not the file: ansible writes atomically via

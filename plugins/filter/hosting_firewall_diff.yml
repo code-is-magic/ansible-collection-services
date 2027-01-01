@@ -1,0 +1,32 @@
+# Copyright: (c) 2026, Richard Lynch
+# GNU General Public License v3.0+ (see https://www.gnu.org/licenses/gpl-3.0.txt)
+---
+DOCUMENTATION:
+  name: hosting_firewall_diff
+  short_description: What the hosting firewall's script would change in the kernel's rules
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Compares the rules of the role's own chains, in order, and the jumps to them with the rules
+      that a rendered C(hosting-firewall.sh) installs.
+    - Rules that belong to others, such as Docker's, are not looked at.
+    - Fails on a line of the script it does not understand, so no rule goes uncompared.
+  options:
+    _input:
+      description: The output of C(iptables -S).
+      type: str
+      required: true
+    script:
+      description: The text of the rendered C(hosting-firewall.sh).
+      type: str
+      required: true
+EXAMPLES: |
+  - name: Show what an apply would change
+    ansible.builtin.debug:
+      msg: "{{ live.stdout | richard_lynch.services.hosting_firewall_diff(script) }}"
+RETURN:
+  _value:
+    description:
+      - The lines of a unified diff from the live rules to the script's, without context. Empty when
+        they are the same.
+    type: list
+    elements: str
