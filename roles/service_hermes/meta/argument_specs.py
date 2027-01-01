@@ -6,7 +6,7 @@ from ansible_devkit.argspec.models import ArgumentSpec, ArgumentSpecs, OptionSpe
 
 # NEVER put literal Jinja delimiters in a description. Ansible TEMPLATES the argspec, so a
 # documentation mention of a Jinja tag is parsed as real Jinja and fails the whole role at
-# validate_argument_spec time, before any task runs. (Same note as service_litellm.)
+# validate_argument_spec time, before any task runs.
 
 argument_specs = ArgumentSpecs(
     argument_specs={

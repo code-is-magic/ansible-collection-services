@@ -4,12 +4,12 @@
 ---
 namespace: richard_lynch
 name: services
-version: 2.18.0
+version: 3.0.0
 readme: README.md
 authors:
   - Richard Lynch
 description: >-
-  Application, media, messaging and AI-agent roles: PostgreSQL with an exporter, a two-tier Docker Compose app-hosting platform with a reviewed-definition gate, arr-style media service compose files, Jellyfin transcode settings and a cache reaper, Slack channel reconciliation and messaging, and a self-hosted AI agent stack: the Hermes agent with policy hooks, profiles, learning jobs, state backup and MCP clients, a LiteLLM gateway with Open WebUI, a sandboxed coding worker, a mailbox code reader and a model catalogue explorer.
+  Application, media, messaging and AI-agent roles: PostgreSQL with an exporter, a two-tier Docker Compose app-hosting platform with a reviewed-definition gate, arr-style media service compose files, Jellyfin transcode settings and a cache reaper, Slack channel reconciliation and messaging, and a self-hosted AI agent stack: the Hermes agent with policy hooks, profiles, learning jobs, state backup and MCP clients, a sandboxed coding worker, a mailbox code reader and a model catalogue explorer.
 license:
   - GPL-3.0-or-later
 tags:
@@ -123,7 +123,6 @@ build_ignore:
   - tests/boot
   - roles/config_agent_state/tests/boot
   - roles/service_hermes/tests/boot
-  - roles/service_litellm/tests/boot
   - roles/*/meta/argument_specs.py
   - roles/*/molecule
   - "*.tar.gz"

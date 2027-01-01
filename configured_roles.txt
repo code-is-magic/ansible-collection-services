@@ -8,7 +8,6 @@ service_code_reader
 service_coding_worker
 service_hermes
 service_hosting
-service_litellm
 service_model_explorer
 service_postgres
 service_quickr

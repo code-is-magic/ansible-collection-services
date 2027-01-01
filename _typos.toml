@@ -12,7 +12,6 @@ unparseable = "unparseable"
 promt = "promt"
 reveiw = "reveiw"
 # Names and pieces of code, not words.
-additonal = "additonal" # LiteLLM's own function `route_in_additonal_public_routes`
 ba = "ba" # `(ba)?sh` in a pattern
 caf = "caf" # `caf\xe9`, a value that is not UTF-8
 mis = "mis" # mis-typed, mis-indented

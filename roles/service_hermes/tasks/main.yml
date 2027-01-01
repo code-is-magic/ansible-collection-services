@@ -1,7 +1,7 @@
 ---
 # service_hermes — Nous Research's Hermes Agent (gateway + web dashboard) as one container.
 #
-# The usual docker-compose role shape (as in service_litellm): resolve defaults, gate
+# The usual docker-compose role shape: resolve defaults, gate
 # on what fails silently, render config, converge, restart only on a real config change, then
 # PROVE the result with read-backs rather than trusting the deploy's own exit code.
 

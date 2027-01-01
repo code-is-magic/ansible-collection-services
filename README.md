@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 # richard_lynch.services
 
-Application, media, messaging and AI-agent roles: PostgreSQL with an exporter, a two-tier Docker Compose app-hosting platform with a reviewed-definition gate, arr-style media service compose files, Jellyfin transcode settings and a cache reaper, Slack channel reconciliation and messaging, and a self-hosted AI agent stack: the Hermes agent with policy hooks, profiles, learning jobs, state backup and MCP clients, a LiteLLM gateway with Open WebUI, a sandboxed coding worker, a mailbox code reader and a model catalogue explorer.
+Application, media, messaging and AI-agent roles: PostgreSQL with an exporter, a two-tier Docker Compose app-hosting platform with a reviewed-definition gate, arr-style media service compose files, Jellyfin transcode settings and a cache reaper, Slack channel reconciliation and messaging, and a self-hosted AI agent stack: the Hermes agent with policy hooks, profiles, learning jobs, state backup and MCP clients, a sandboxed coding worker, a mailbox code reader and a model catalogue explorer.
 
 ## Roles
 
@@ -21,7 +21,6 @@ Application, media, messaging and AI-agent roles: PostgreSQL with an exporter, a
 | `service_coding_worker` | Coding worker VM: one sysbox dev container per card, agents inside it |
 | `service_hermes` | Deploy the Hermes Agent gateway and its web dashboard |
 | `service_hosting` | Traefik (docker provider) and the per-tier networks for app hosting |
-| `service_litellm` | Deprecated, moved to [`richard_lynch.litellm.litellm`](https://github.com/code-is-magic/ansible-collection-litellm). Deploy the LiteLLM gateway, Open WebUI and Postgres as one stack |
 | `service_model_explorer` | Run the model-discovery app's container image, pinned by digest |
 | `service_postgres` | Deploy Postgres (+exporter) on the shared network with per-service DBs |
 | `service_quickr` | Deploy quickR (Postgres, FastAPI backend, nginx web origin) |
