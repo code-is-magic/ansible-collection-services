@@ -9,6 +9,12 @@ All notable changes to this collection are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the collection
 uses [Semantic Versioning](https://semver.org/).
 
+## [3.1.0] — 2027-01-01
+
+### Added
+
+- `prove_mcp_app`, a role that proves after a deploy that an MCP app of `service_hosting` works: its images, its readiness, the tools each path lists, that a call without a valid token is refused, and optionally Cloudflare Access and one call through an MCP gateway. No other role changed. See https://github.com/code-is-magic/ansible-collection-services/issues/72.
+
 ## [3.0.0] — 2027-01-01
 
 ### Removed
