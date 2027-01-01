@@ -59,6 +59,7 @@ TOOLS = {"tools": [{"name": "search"}, {"name": "label"}]}
         (stream(TOOLS), []),
         (answer({"tools": [{"name": "label"}]}), ["search is missing"]),
         (answer({"tools": [*TOOLS["tools"], {"name": "delete"}]}), ["delete is served, and must not be"]),
+        (answer({**TOOLS, "nextCursor": "2"}), ["tools/list answers in pages, so what it must not serve cannot be ruled out"]),
         (answer({"tools": []}), ["tools/list answers with no tools"]),
         (answer(None, error={"code": 1}), ["tools/list answers with no tools"]),
         ({"status": 200, "content": "<html>"}, ["tools/list answers with no tools"]),

@@ -263,7 +263,6 @@ roles/prove_mcp_app/meta/argument_specs.py
 roles/prove_mcp_app/meta/argument_specs.yml
 roles/prove_mcp_app/meta/main.yml
 roles/prove_mcp_app/tasks/_argspec_guards.yml
-roles/prove_mcp_app/tasks/_resolve_defaults.yml
 roles/prove_mcp_app/tasks/access.yml
 roles/prove_mcp_app/tasks/app.yml
 roles/prove_mcp_app/tasks/gateway.yml

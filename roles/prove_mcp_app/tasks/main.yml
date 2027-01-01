@@ -4,13 +4,6 @@
 # A request whose answer or headers could hold a token or somebody's data hides its output and does
 # not fail by itself. The verdict that follows it says what is wrong (plugins/filter/mcp_proof.py).
 
-- name: Load this entrypoint's generated defaults
-  ansible.builtin.include_vars:
-    file: "{{ role_path }}/defaults/main.yml"
-
-- name: Resolve declared options over their generated defaults
-  ansible.builtin.include_tasks: _resolve_defaults.yml
-
 - name: Apply the generated argspec guards
   ansible.builtin.include_tasks: _argspec_guards.yml
 

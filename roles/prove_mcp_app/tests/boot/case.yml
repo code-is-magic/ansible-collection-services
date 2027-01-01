@@ -18,7 +18,6 @@
         prove_mcp_app_paths:
           - { path: "/{{ case.name }}/all", must: [search, delete] }
           - { path: "/{{ case.name }}/readonly", must: [search], must_not: [delete], token: SECRET-list }
-        prove_mcp_app_access: true
         prove_mcp_app_access_client_id: SECRET-id
         prove_mcp_app_access_client_secret: "{{ case.access_secret | default('SECRET-access') }}"
         prove_mcp_app_resolver: "http://127.0.0.1:{{ port }}/{{ case.name }}"

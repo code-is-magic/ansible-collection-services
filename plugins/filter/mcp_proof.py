@@ -45,6 +45,8 @@ def mcp_proof_tools(answer: dict, must: list, must_not: list) -> list[str]:
     tools = result.get("tools") if isinstance(result, dict) else None
     if not tools:
         return ["tools/list answers with no tools"]
+    if result.get("nextCursor"):
+        return ["tools/list answers in pages, so what it must not serve cannot be ruled out"]
     names = {tool.get("name") for tool in tools}
     return [f"{name} is missing" for name in must if name not in names] + [
         f"{name} is served, and must not be" for name in must_not if name in names

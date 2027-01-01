@@ -4,6 +4,8 @@
 - name: Run the role for each case and note where it ended
   hosts: localhost
   gather_facts: false
+  vars:
+    prove_mcp_app_access: true # on the play: every call has to see it, and not the first one only
   tasks:
     - name: Run the case
       ansible.builtin.include_tasks: case.yml
