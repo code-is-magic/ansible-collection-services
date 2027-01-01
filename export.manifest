@@ -96,6 +96,7 @@ plugins/filter/hosting.py
 plugins/filter/hosting_compose.yml
 plugins/filter/hosting_egress_cidr.yml
 plugins/filter/hosting_egress_rules.yml
+plugins/filter/hosting_firewall_diff.yml
 plugins/filter/hosting_registry_problems.yml
 plugins/filter/hosting_resolved_violations.yml
 plugins/filter/hosting_secret_files.yml
@@ -420,6 +421,7 @@ roles/service_hosting/README.md
 roles/service_hosting/defaults/assert_merged.yml
 roles/service_hosting/defaults/assert_target.yml
 roles/service_hosting/defaults/deploy_app.yml
+roles/service_hosting/defaults/firewall.yml
 roles/service_hosting/defaults/main.yml
 roles/service_hosting/defaults/remove_app.yml
 roles/service_hosting/meta/argument_specs.py
@@ -435,11 +437,14 @@ roles/service_hosting/molecule/default/converge.yml
 roles/service_hosting/molecule/default/molecule.yml
 roles/service_hosting/molecule/default/verify.yml
 roles/service_hosting/tasks/_argspec_guards.yml
+roles/service_hosting/tasks/_firewall_dns.yml
+roles/service_hosting/tasks/_firewall_install.yml
 roles/service_hosting/tasks/_registries.yml
 roles/service_hosting/tasks/_resolve_defaults.yml
 roles/service_hosting/tasks/assert_merged.yml
 roles/service_hosting/tasks/assert_target.yml
 roles/service_hosting/tasks/deploy_app.yml
+roles/service_hosting/tasks/firewall.yml
 roles/service_hosting/tasks/main.yml
 roles/service_hosting/tasks/remove_app.yml
 roles/service_hosting/templates/app-compose.yml.j2
@@ -450,6 +455,9 @@ roles/service_hosting/templates/hosting-reaper.py.j2
 roles/service_hosting/templates/hosting-reaper.service.j2
 roles/service_hosting/templates/hosting-reaper.timer.j2
 roles/service_hosting/templates/traefik.yml.j2
+roles/service_hosting/tests/boot/Dockerfile
+roles/service_hosting/tests/boot/run.sh
+roles/service_hosting/tests/boot/test_firewall.py
 roles/service_model_explorer/README.md
 roles/service_model_explorer/defaults/main.yml
 roles/service_model_explorer/files/compose/docker-compose.yml.j2
@@ -572,6 +580,7 @@ tests/unit/test_hermes_coder.py
 tests/unit/test_hermes_owned_projection.py
 tests/unit/test_hermes_policy.py
 tests/unit/test_hosting_egress.py
+tests/unit/test_hosting_firewall.py
 tests/unit/test_mcp_catalogue.py
 tests/unit/test_role_suites.py
 tools/PURPOSE.md

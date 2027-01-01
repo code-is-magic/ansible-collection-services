@@ -25,6 +25,11 @@ with Docker Engine already installed. There is no OS assertion; on another famil
 * `main` — converge the platform (firewall, private registry logins, socket proxy, a Traefik per
   tier, networks, tier roots). **Never removes or restarts an app**, so a converge keeps every
   existing DEV and PROD app.
+* `firewall` — the firewall alone, on a guest that `main` has converged: its script, its unit, and the
+  rules in the kernel. It prints what would change in the live rules (also with `--check`), applies it,
+  reads the kernel back and fails unless it holds the rendered rules, in order, and no others in the
+  role's chains. Run it after a change to `hosting_egress_allow`. The script empties its chains and
+  fills them again, so for a moment of an apply that changes something they are incomplete.
 * `deploy_app` — validate one app definition, write `<tier root>/<name>/compose.yml`, `compose up`,
   and read the app back through Traefik on the host. Preview unless `hosting_deploy_apply` is true.
 * `assert_merged` — the PROD gate: refuses unless the definition equals, as parsed YAML, the file it
@@ -198,6 +203,10 @@ Switching an app to its egress bridge recreates its containers on a new network;
   its own.
 
 ## Testing
+
+`tests/boot` runs the `firewall` entrypoint in a throwaway container with a real systemd and a real
+iptables: what an apply writes, that a preview names exactly the rules an apply changes, that rules
+changed by hand are seen and mended, and that an apply whose rules did not all arrive fails.
 
 `molecule/default` runs the **real** `deploy_app` entrypoint in preview mode (no Docker needed)
 against 40+ fixtures that must be refused — each asserted to be refused *for the stated reason*, so

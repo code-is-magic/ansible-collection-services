@@ -1,0 +1,27 @@
+---
+# Writes the firewall's script and unit and applies them. Shared by main and firewall. Needs
+# _hosting_dns_servers (_firewall_dns.yml); _hosting_fw_differs, which only firewall sets, says that
+# the kernel's rules are not the script's although its file may be.
+
+- name: Install the firewall script
+  ansible.builtin.template:
+    src: hosting-firewall.sh.j2
+    dest: /usr/local/sbin/hosting-firewall.sh
+    mode: "0755"
+  register: _hosting_fw_script
+
+- name: Install the firewall unit
+  ansible.builtin.template:
+    src: hosting-firewall.service.j2
+    dest: /etc/systemd/system/hosting-firewall.service
+    mode: "0644"
+  register: _hosting_fw_unit
+
+- name: Enable the firewall at boot and (re)apply it now
+  # Applied BEFORE the platform is converged, so a tier port is never published unfiltered.
+  # restarted (not started) so a changed script takes effect; the script is re-runnable.
+  ansible.builtin.systemd:
+    name: hosting-firewall
+    enabled: true
+    state: "{{ 'restarted' if (_hosting_fw_script is changed or _hosting_fw_unit is changed or _hosting_fw_differs | default(false)) else 'started' }}"
+    daemon_reload: "{{ _hosting_fw_unit is changed }}"

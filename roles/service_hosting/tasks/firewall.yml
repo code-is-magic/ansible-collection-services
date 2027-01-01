@@ -1,0 +1,64 @@
+---
+# service_hosting (firewall) — the guest's firewall alone: its script, its unit, and the rules they
+# put in the kernel. No package, container, network, login or app is touched, so a new egress grant
+# needs no converge of the platform.
+#
+# The kernel is the truth, not the file: the live rules are read first and compared with what the
+# script would install, in check mode too, and read again after an apply.
+
+- name: Load the platform's generated defaults
+  # main's file: this entrypoint has no default of its own, and the blocked ranges must be main's.
+  ansible.builtin.include_vars:
+    file: "{{ role_path }}/defaults/main.yml"
+
+- name: Resolve declared options over their generated defaults
+  ansible.builtin.include_tasks: _resolve_defaults.yml
+
+- name: Apply the generated argspec guards
+  ansible.builtin.include_tasks: _argspec_guards.yml
+
+- name: Read the nameservers the firewall lets containers reach
+  ansible.builtin.include_tasks: _firewall_dns.yml
+
+- name: Read the live rules
+  # A read: it runs under --check too, or there is nothing to compare with.
+  check_mode: false
+  ansible.builtin.command:
+    argv: [iptables, -S]
+  register: _hosting_fw_before
+  changed_when: false
+
+- name: Compare them with the rules the script would install
+  ansible.builtin.set_fact:
+    _hosting_fw_difference: >-
+      {{ _hosting_fw_before.stdout | richard_lynch.services.hosting_firewall_diff(
+         lookup('ansible.builtin.template', 'hosting-firewall.sh.j2')) }}
+
+- name: Say what an apply changes in the live firewall
+  ansible.builtin.debug:
+    msg: "{{ _hosting_fw_difference or ['No difference against the live firewall.'] }}"
+
+- name: Install and apply the firewall
+  ansible.builtin.include_tasks: _firewall_install.yml
+  vars:
+    _hosting_fw_differs: "{{ _hosting_fw_difference | length > 0 }}"
+
+- name: Read the rules back from the kernel, and compare them
+  when: not ansible_check_mode
+  block:
+    - name: Read the rules back
+      ansible.builtin.command:
+        argv: [iptables, -S]
+      register: _hosting_fw_after
+      changed_when: false
+
+    - name: HARD GATE — the rules in the kernel are the rendered ones, in order, and nothing else
+      ansible.builtin.assert:
+        that:
+          - _left | length == 0
+        fail_msg: "The live firewall is not the rendered one: {{ _left }}"
+        success_msg: The live firewall is the rendered one, rule for rule.
+      vars:
+        _left: >-
+          {{ _hosting_fw_after.stdout | richard_lynch.services.hosting_firewall_diff(
+             lookup('ansible.builtin.template', 'hosting-firewall.sh.j2')) }}
