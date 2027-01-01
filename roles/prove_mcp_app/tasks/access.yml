@@ -1,0 +1,79 @@
+---
+# From the controller, which has to have curl. A question is asked again if nobody answered it: no
+# connection, 429 or 5xx. A wrong answer counts the first time. So does curl's exit code 2: it could
+# not even start.
+- name: Ask a public resolver for the app's address
+  ansible.builtin.uri:
+    url: "{{ prove_mcp_app_resolver }}/dns-query?name={{ _pma_host }}&type=A"
+    headers:
+      Accept: application/dns-json
+    return_content: true
+  register: _pma_dns
+  until: _pma_dns is succeeded
+  retries: 3
+  delay: "{{ prove_mcp_app_retry_delay_s | int }}"
+  delegate_to: localhost
+  become: false
+  check_mode: false
+
+- name: The app has a public address
+  ansible.builtin.assert:
+    that: (_pma_dns.content | from_json).Answer | default([]) | selectattr('type', 'equalto', 1) | list | length > 0
+    fail_msg: "{{ prove_mcp_app_resolver }} has no address for {{ _pma_host }}"
+    quiet: true
+
+- name: Check Cloudflare Access at that address
+  delegate_to: localhost
+  become: false
+  check_mode: false
+  vars:
+    # An option and its value are two arguments: not every curl takes `--option=value`.
+    curl:
+      - curl
+      - --silent
+      - --show-error
+      - --max-time
+      - "10"
+      - --output
+      - /dev/null
+      - --write-out
+      - "%{http_code}"
+      - --resolve
+      - "{{ _pma_host }}:443:{{ (_pma_dns.content | from_json).Answer | selectattr('type', 'equalto', 1) | map(attribute='data') | first }}"
+      - https://{{ _pma_host }}{{ prove_mcp_app_definition.health_path }}
+  block:
+    - name: Cloudflare Access keeps a stranger out
+      ansible.builtin.command:
+        argv: "{{ curl }}"
+      register: _pma_stranger
+      until: _pma_stranger.rc == 2 or (_pma_stranger.stdout is match('[1-4]') and _pma_stranger.stdout != '429')
+      retries: 3
+      delay: "{{ prove_mcp_app_retry_delay_s | int }}"
+      changed_when: false
+      failed_when: _pma_stranger.stdout not in ['302', '401', '403']
+
+    - name: Ask with the service token
+      ansible.builtin.command:
+        argv: "{{ curl + ['--config', '-'] }}"
+        # Not as an argument, which every user of this machine can read.
+        stdin: |
+          header = "CF-Access-Client-Id: {{ prove_mcp_app_access_client_id }}"
+          header = "CF-Access-Client-Secret: {{ prove_mcp_app_access_client_secret }}"
+      register: _pma_guest
+      until: _pma_guest.rc == 2 or (_pma_guest.stdout is match('[1-4]') and _pma_guest.stdout != '429')
+      retries: 3
+      delay: "{{ prove_mcp_app_retry_delay_s | int }}"
+      changed_when: false
+      failed_when: false
+      ignore_errors: true # the last of the tries counts as failed; the next task says why
+      no_log: true
+
+    - name: Cloudflare Access lets the service token in, and the app answers
+      ansible.builtin.assert:
+        that: answer == '200'
+        fail_msg: >-
+          With the service token the answer is {{ answer }}, not 200. 302, 401 and 403 are Cloudflare
+          Access refusing the token; 000 is no answer at all.
+        quiet: true
+      vars:
+        answer: "{{ _pma_guest.stdout | default('none') }}"

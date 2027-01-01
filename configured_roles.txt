@@ -4,6 +4,7 @@ config_hermes_profile
 config_mcp_servers
 jellyfin_transcode_config
 jellyfin_transcode_reaper
+prove_mcp_app
 service_code_reader
 service_coding_worker
 service_hermes

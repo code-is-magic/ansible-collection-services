@@ -1,0 +1,51 @@
+---
+# AUTO-GENERATED defaults file — DO NOT EDIT.
+#
+# Source of truth: roles/prove_mcp_app/meta/argument_specs.py
+# Regenerate:      venv/bin/python tools/argspec/cli.py x generate prove_mcp_app
+#
+# Edits here are silently overwritten on the next generation. To change a value or its
+# documentation, change the OptionSpec in the source file above — descriptions there
+# are emitted as the comments in this file.
+# Entrypoint:      main
+
+# Path that answers in JSON whether the app works.
+prove_mcp_app_ready_path__default: /readyz
+
+# What that answer must say. A key is a dotted path into the answer, for example
+# accounts.example.reader.status, and its value is the value that must be there.
+prove_mcp_app_ready__default:
+  status: ok
+
+# How many more times to ask until the app is ready.
+prove_mcp_app_ready_retries__default: 7
+
+# Seconds between two tries, of this and of the checks from outside.
+prove_mcp_app_retry_delay_s__default: 10
+
+# Also check from the controller that Cloudflare Access keeps a stranger out of
+# health_path and lets the service token in.
+prove_mcp_app_access__default: false
+
+# Client id of the tier's Cloudflare Access service token.
+prove_mcp_app_access_client_id__default: ''
+
+# Client secret of that service token.
+prove_mcp_app_access_client_secret__default: ''
+
+# DNS-over-HTTPS resolver that is asked for the app's public address, because a
+# network's own DNS may lead past Cloudflare.
+prove_mcp_app_resolver__default: https://1.1.1.1
+
+# MCP URL of this app on a gateway. With it, one tool is called through the gateway
+# from the controller. Empty leaves this out.
+prove_mcp_app_gateway_url__default: ''
+
+# Headers that carry the caller's key to the gateway.
+prove_mcp_app_gateway_headers__default: {}
+
+# Tool to call, by the gateway's name for it. Name one that only reads.
+prove_mcp_app_gateway_tool__default: ''
+
+# Arguments of that call.
+prove_mcp_app_gateway_arguments__default: {}

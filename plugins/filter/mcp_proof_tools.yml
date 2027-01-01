@@ -1,0 +1,34 @@
+# Copyright: (c) 2027, Richard Lynch
+# GNU General Public License v3.0+ (see https://www.gnu.org/licenses/gpl-3.0.txt)
+---
+DOCUMENTATION:
+  name: mcp_proof_tools
+  short_description: What is wrong with an MCP server's list of tools
+  author: Richard Lynch (@Richard-Lynch)
+  description:
+    - Reads the answer to C(tools/list), as JSON or as an event stream.
+    - The role P(richard_lynch.services.prove_mcp_app#role) uses it.
+  options:
+    _input:
+      description: What M(ansible.builtin.uri) registered for the request.
+      type: dict
+      required: true
+    must:
+      description: Names of tools that have to be listed.
+      type: list
+      required: true
+      elements: str
+    must_not:
+      description: Names of tools that must not be listed.
+      type: list
+      required: true
+      elements: str
+EXAMPLES: |
+  - name: The tools are the expected ones
+    ansible.builtin.assert:
+      that: listed | richard_lynch.services.mcp_proof_tools(['search'], ['delete']) | length == 0
+RETURN:
+  _value:
+    description: What is wrong, one sentence each. Empty when nothing is.
+    type: list
+    elements: str

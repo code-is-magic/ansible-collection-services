@@ -1,0 +1,13 @@
+---
+# One play for every case, because starting Ansible is what takes the time. The app is asked under a
+# path of the case's own, so the stand-in knows which answer to give (test_proof.py).
+- name: Run the role for each case and note where it ended
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Run the case
+      ansible.builtin.include_tasks: case.yml
+      loop: "{{ cases }}"
+      loop_control:
+        loop_var: case
+        label: "{{ case.name }}"

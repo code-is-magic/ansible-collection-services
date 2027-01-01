@@ -1,0 +1,44 @@
+---
+# prove_mcp_app (main): does the app that was just deployed work? Everything here only reads.
+#
+# A request whose answer or headers could hold a token or somebody's data hides its output and does
+# not fail by itself. The verdict that follows it says what is wrong (plugins/filter/mcp_proof.py).
+
+- name: Load this entrypoint's generated defaults
+  ansible.builtin.include_vars:
+    file: "{{ role_path }}/defaults/main.yml"
+
+- name: Resolve declared options over their generated defaults
+  ansible.builtin.include_tasks: _resolve_defaults.yml
+
+- name: Apply the generated argspec guards
+  ansible.builtin.include_tasks: _argspec_guards.yml
+
+- name: HARD GATE — what an optional check needs is given
+  ansible.builtin.assert:
+    that:
+      - not (prove_mcp_app_access | bool) or (prove_mcp_app_access_client_id | length > 0 and prove_mcp_app_access_client_secret | length > 0)
+      - prove_mcp_app_gateway_url | length == 0 or (prove_mcp_app_gateway_tool | length > 0 and prove_mcp_app_gateway_headers | length > 0)
+      - prove_mcp_app_paths | rejectattr('path', 'defined') | list | length == 0
+      - prove_mcp_app_paths | map(attribute='must', default=[]) | select | list | length == prove_mcp_app_paths | length
+    fail_msg: >-
+      prove_mcp_app_access needs both halves of the service token, prove_mcp_app_gateway_url needs
+      prove_mcp_app_gateway_tool and prove_mcp_app_gateway_headers, and every entry of
+      prove_mcp_app_paths needs path and must.
+
+- name: Prove the app on the hosting guest
+  ansible.builtin.include_tasks: app.yml
+  vars: &app
+    _pma_host: "{{ prove_mcp_app_definition.name }}.{{ prove_mcp_app_tier.suffix }}"
+    _pma_base: "http://127.0.0.1:{{ prove_mcp_app_tier.entrypoint_port }}"
+    _pma_accept: application/json, text/event-stream
+
+- name: Prove Cloudflare Access in front of it
+  ansible.builtin.include_tasks: access.yml
+  vars: *app
+  when: prove_mcp_app_access | bool
+
+- name: Prove one call through the gateway
+  ansible.builtin.include_tasks: gateway.yml
+  vars: *app
+  when: prove_mcp_app_gateway_url | length > 0

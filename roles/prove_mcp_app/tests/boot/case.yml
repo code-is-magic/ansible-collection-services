@@ -1,0 +1,36 @@
+---
+- name: Run the role
+  block:
+    - name: Prove the app
+      ansible.builtin.include_role:
+        name: richard_lynch.services.prove_mcp_app
+      vars:
+        prove_mcp_app_definition:
+          name: example
+          tier: prod
+          health_path: "/{{ case.name }}"
+          compose: { services: { api: { image: "{{ case.image | default('registry.example/app:1') }}" } } }
+        prove_mcp_app_tier: { suffix: apps.example.test, entrypoint_port: "{{ port }}" }
+        prove_mcp_app_ready_path: "/{{ case.name }}/readyz"
+        prove_mcp_app_ready: { status: ok, failing: [] }
+        prove_mcp_app_ready_retries: 1
+        prove_mcp_app_retry_delay_s: 0
+        prove_mcp_app_paths:
+          - { path: "/{{ case.name }}/all", must: [search, delete] }
+          - { path: "/{{ case.name }}/readonly", must: [search], must_not: [delete], token: SECRET-list }
+        prove_mcp_app_access: true
+        prove_mcp_app_access_client_id: SECRET-id
+        prove_mcp_app_access_client_secret: "{{ case.access_secret | default('SECRET-access') }}"
+        prove_mcp_app_resolver: "http://127.0.0.1:{{ port }}/{{ case.name }}"
+        prove_mcp_app_gateway_url: "http://127.0.0.1:{{ port }}/{{ case.name }}/gateway"
+        prove_mcp_app_gateway_headers: { x-key: SECRET-gateway }
+        prove_mcp_app_gateway_tool: app-search
+        prove_mcp_app_gateway_arguments: { query: x }
+
+    - name: Say that it passed
+      ansible.builtin.debug:
+        msg: "CASE|{{ case.name }}|passed|"
+  rescue:
+    - name: Say where it failed
+      ansible.builtin.debug:
+        msg: "CASE|{{ case.name }}|{{ ansible_failed_task.name }}|{{ ([ansible_failed_result] + ansible_failed_result.results | default([])) | map(attribute='msg', default='') | join(' ') }}"

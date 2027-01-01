@@ -17,6 +17,7 @@ Application, media, messaging and AI-agent roles: PostgreSQL with an exporter, a
 | `config_mcp_servers` | The reviewed MCP catalogue and its per-client enablement |
 | `jellyfin_transcode_config` | Configure Jellyfin's hardware transcode settings in encoding.xml |
 | `jellyfin_transcode_reaper` | Install a systemd timer that reaps orphaned Jellyfin transcode segments |
+| `prove_mcp_app` | Prove after a deploy that an MCP app of `service_hosting` works |
 | `service_code_reader` | Deploy the one-shot verification-code reader sidecar |
 | `service_coding_worker` | Coding worker VM: one sysbox dev container per card, agents inside it |
 | `service_hermes` | Deploy the Hermes Agent gateway and its web dashboard |
