@@ -1,0 +1,39 @@
+{
+  "collections": [
+    {
+      "name": "ansible.posix",
+      "version": "2.1.0",
+      "sha256": "9e4be24bbad5480c73f9479b63d1ba854e013f06282582573153ea71d666dfc8"
+    },
+    {
+      "name": "ansible.utils",
+      "version": "6.0.0",
+      "sha256": "98bf2956b9950e2f8308d423be8d9da1e3123ee6956058d812cbeffdc14bce84"
+    },
+    {
+      "name": "community.docker",
+      "version": "5.0.3",
+      "sha256": "fa9db2816602188751bf63be3812408535d2c1a411060991084449ffbbf25c0b"
+    },
+    {
+      "name": "community.general",
+      "version": "12.1.0",
+      "sha256": "abbaa2c5be281ff0c2e29ae21d6c3abe88009c4ed0d780693338c7b9e1604037"
+    },
+    {
+      "name": "community.library_inventory_filtering_v1",
+      "version": "1.1.5",
+      "sha256": "67192761bdbd62c8119ccfdb5b526083055c9204a96f2c2d6b7354723d781483"
+    },
+    {
+      "name": "community.postgresql",
+      "version": "4.2.0",
+      "sha256": "070e8d4dc6d5e9effb0036faea2ffcca6c680742b60589fd7a308145f3d688e1"
+    },
+    {
+      "name": "richard_lynch.common",
+      "version": "1.3.0",
+      "sha256": "7c3ef7d7949f35514c2fb169006815394329daed889aaefd52293c515231227a"
+    }
+  ]
+}

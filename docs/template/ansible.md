@@ -23,13 +23,14 @@ How the ansible stack (`ansible/`: one Ansible collection) is checked, built and
   | `make ansible-gates` | ansible-devkit's static checks of roles, plugins and molecule scenarios (below) |
   | `make ansible-sanity` | `ansible-test sanity` on each ansible-core it tests, and its compile and import tests on the managed hosts' Pythons (your `tests/sanity/ignore-*.txt` apply) |
   | `make ansible-test` | `ansible-test units` over `tests/unit/` on each of them and on those Pythons; nothing without it |
+  | `make ansible-molecule` | every scenario in `extensions/molecule/`: converge, a second converge that must change nothing, verify (below); nothing without one |
   | `make ansible-build` | the collection's tarball and its `SHA256SUMS` into `ansible/dist/`, installed once outside the checkout |
   | `make ansible-release-notes` | `CHANGELOG.md` has the section of `galaxy.yml`'s version |
 
 - ansible-test only works inside `ansible_collections/<namespace>/<name>/`, so each target runs on
   a copy of the files git knows (tracked, and new files it does not ignore) under
   `/tmp/ansible-workspace`, with the collections `galaxy.yml` depends on installed beside it from
-  Galaxy (the build needs none of them). A file `.gitignore` lists is not checked and not built. `make ansible-build` takes tracked
+  the selected collection source (the build needs none of them). A file `.gitignore` lists is not checked and not built. `make ansible-build` takes tracked
   files only: `git add` a new role to build it, and a stray local file never reaches the tarball.
 - The checks run on the devcontainer's Python, and what runs on a managed host on that host's too
   (below). ansible-lint, the gates and the build use the locked
@@ -42,6 +43,8 @@ How the ansible stack (`ansible/`: one Ansible collection) is checked, built and
 
 ## Choosing the collection server
 
+For `registry_ansible=active` follow [the shared reader](#a-shared-private-reader).
+The environment options below apply to the default and preparation modes only.
 Run `make ansible-check` with the selected environment. The checks use the dependency ranges
 in this collection’s `galaxy.yml`. Publishing and Renovate use their existing settings.
 
@@ -78,6 +81,66 @@ install offline with dependency checks and verify installed names and versions b
 A project must supply that staging step and its reviewed hashes. No download failure selects
 another server or a GitHub snapshot automatically.
 
+## A shared private reader
+
+**R1 · Prepare.** For public collection dependencies only, set `registry_ansible=prepare`
+and `registry_url_ansible=https://HOST/repos/GROUP/api/` through `make update`. The address
+and policy names are visible in the generated project. Archive names and digests belong in
+`ansible/collections.lock.json` in the consumer repository. For each direct and transitive
+dependency record the exact version selected from the ranges in `galaxy.yml` and the
+SHA-256 of the original tarball. Review each against its independent source. For example,
+replace the placeholder before committing this entry.
+
+```json
+{"collections":[{"name":"ansible.posix","version":"2.1.0","sha256":"<64 lowercase hex digits>"}]}
+```
+
+Merge the preparation update before enabling checks. It installs the reader workflow on
+main without changing the current gate. Use the organisation's existing policy process to
+restrict the `registry-read` environment to main, deliver its dedicated `OA_ACCESS_ID`
+and `OA_ACCESS_SECRET` and verify the reader trust. The policy is
+`estate-<collection>-read`, the audience is `openartifact-estate-<collection>-read`.
+Bind it to the repository identity, owner, exact reader on main, GitHub-hosted runner,
+environment and main push, monthly schedule or manual dispatch. Only allow ten-minute reads on the private group
+and its required members. Keep the publisher separate.
+
+**R2 · Activate.** Once R1 is proven, run `make ansible-prefetch` on a trusted host
+in preparation mode. `make update ARGS="-d registry_ansible=active"` also prefetches
+before entering the container so the first gate can run with an empty cache.
+Remove temporary project-specific installers. On a trusted host, set
+`OPENARTIFACT_READ_VAULT` and `OPENARTIFACT_READ_ITEM` to the vault and title of the
+approved read-only API Credential item. Never export the registry token. Run
+`make ansible-prefetch` before the first gate after changing configuration, then
+`make ansible-check`. The host bridge fetches missing originals before ordinary
+checks. The installer verifies all hashes again and checks the requirements offline.
+Review code before invoking the host bridge. Use CI for untrusted changes.
+When replacing a lock, move the previous `logs/registry-openartifact` aside first.
+A mismatching cache stops the gate.
+
+**R3 · Hosted checks.** In preparation mode run `make ansible-refresh` from a trusted
+checkout after binding the reader. A manual refresh also requires HTTP 403 on an upload
+request containing no file. Wait for the main workflow to finish before activating.
+In active mode each main push and a monthly refresh fetch the originals from OpenArtifact.
+Only publish dependencies suitable for disclosure to every project reader.
+The main check requires the fresh run for its commit. Same-repository PRs can use verified
+originals retained for 45 days by lock digest. Each check verifies the bytes again offline.
+
+After changing versions, a writer runs `make ansible-refresh PR=123` for the open PR number
+then reruns the failed check. The main reader checks the PR source and reads its lock as data.
+It accepts only public names already reviewed on main. For a new dependency name, return to
+preparation with a working independent installer, approve the new lock and repeat activation.
+An expired artifact needs a refresh. A failed read never falls back automatically.
+
+**R4 · Recovery.** Use `make check ANSIBLE_LOCK_SOURCE=galaxy` for an explicit direct
+public installation where every required version exists with the locked digest. For GitHub recovery, first
+place the complete reviewed set of original release tarballs into an empty
+`logs/registry-github/`, then run `make check ANSIBLE_LOCK_SOURCE=github`.
+This selection only affects the locked collection. A deploy stack keeps its own installer.
+A GitHub source tree or repackaged collection can have a different digest.
+Do not relax the lock on a mismatch. To withdraw the private check, return the answer
+to `prepare` and verify a working independent route before retiring credentials.
+
+
 ## The Pythons of the managed hosts
 
 A module runs on the managed host's Python, which is older than the devcontainer's. `ANSIBLE_PYTHONS`
@@ -93,16 +156,40 @@ If your collection manages a host with another Python, set the whole list in `pr
 (`ANSIBLE_PYTHONS := 3.9 3.11 3.12 3.13`). ansible-test refuses a version its ansible-core does not support.
 A `python_requires` in your `tests/config.yml` narrows all of this: `controller` leaves the older ones out.
 
+## Running the roles: Molecule scenarios
+
+`make ansible-molecule` runs each `extensions/molecule/<scenario>/` with the collection under its own
+name. Every scenario needs `molecule.yml`, `converge.yml` and `verify.yml`; one without them fails, and so
+does a step that ran no task on a target.
+The example converges the `hello` role on two targets with different inputs. Both are the machine that
+runs the check, and each writes to a directory that is removed afterwards. Write yours the same way: the
+devcontainer has no Docker for a scenario to start targets in. Molecule is not in `uv.lock`: the newest
+release of the major version `ANSIBLE_MOLECULE` (`ansible/stack.mk`) inside the cooldown is used.
+Scenarios elsewhere, such as `roles/<role>/molecule/`, are not run by this target.
+
+**On a Mac.** `make update ARGS="-d macos_ansible=true"` adds `ansible-macos.yml`, which runs the same
+target on a GitHub-hosted Mac after a merge that touches the collection, or by hand
+(`gh workflow run ansible-macos.yml`). It never runs on a pull request and is no required check, as a
+private repo pays about ten times a Linux minute for it. It stops after 10 minutes. It does not work with
+`registry_ansible=active`, whose dependencies it can't read.
+
+The devcontainer and the Mac run every scenario, with one exception: one called `macos-<name>` runs on a
+Mac only, for a role that needs one. The gate says that it did not run it, so turn `macos_ansible` on for
+it. On your own Mac such a scenario changes that Mac: leave those to the hosted one, which is thrown away.
+
 ## The static gates and the disclosure gate
 
-Both are ansible-devkit's, at the release `ansible/uv.lock` pins; no workflow of its is called.
+Both use [Devkit's Ansible tools](https://github.com/code-is-magic/devkit-core/tree/main/ansible-tools).
+The package retains the name `ansible-devkit`. The template pins the same Devkit release
+as the development image and records the commit in `ansible/uv.lock`. After an update
+review the lock diff and run `make ansible-check` and `make ansible-disclose`.
 
 - `make ansible-gates` runs its checks of Ansible content: guards that cannot fire
   (`silent-guards`), a rendered credential that `--diff` would print (`diff-leak`), a molecule
   `verify.yml` that never runs (`molecule-verify`), undeclared or unpinned dependencies
   (`dependencies`), and `inventory-strict`, `rootfs-seal`, `vendored-secrets`,
   `agent-tree-writes`, `no-tracked-ignored`, `defaults-resolved`, `regex-anchors`. A finding names
-  its rule; the rules are in ansible-devkit's `docs/RULES.md`. They need no configuration. A
+  its rule. Run `devkit check --list` in the Ansible environment to see the checks. A
   collection with more to tell them (a directory on a target that an agent can write, the script
   that selects molecule scenarios, a baseline of dependency findings) says so in a `devkit.toml`
   beside `galaxy.yml`, which then replaces the defaults in `ansible/collection.py` (`DEVKIT_TOML`).
