@@ -40,7 +40,7 @@ dev = [
 [package.metadata.requires-dev]
 dev = [
     { name = "ansible-core", specifier = ">=2.19" },
-    { name = "ansible-devkit", git = "https://github.com/Richard-Lynch/ansible-devkit?tag=v0.8.0" },
+    { name = "ansible-devkit", git = "https://github.com/code-is-magic/devkit-core?subdirectory=ansible-tools&rev=8836e6c4a3ba071d935b642c8c90cd3c6cb2f435" },
     { name = "ansible-lint", specifier = ">=25.1" },
 ]
 
@@ -104,8 +104,8 @@ wheels = [
 
 [[package]]
 name = "ansible-devkit"
-version = "0.8.0"
-source = { git = "https://github.com/Richard-Lynch/ansible-devkit?tag=v0.8.0#419c69aba5c932d3ff96ea1f979964bcb120cfae" }
+version = "0.8.0+cim.1"
+source = { git = "https://github.com/code-is-magic/devkit-core?subdirectory=ansible-tools&rev=8836e6c4a3ba071d935b642c8c90cd3c6cb2f435#8836e6c4a3ba071d935b642c8c90cd3c6cb2f435" }
 dependencies = [
     { name = "click" },
     { name = "jinja2" },
